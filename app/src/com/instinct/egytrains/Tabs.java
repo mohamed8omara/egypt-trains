@@ -502,12 +502,16 @@ public class Tabs {
             TextView num = Ui.text(a, t.name, 15, Ui.NAVY, true);
             num.setGravity(Gravity.CENTER);
             num.setBackground(Ui.rounded(a, Ui.CANVAS, Ui.BORDER, 12));
-            num.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
-            row.addView(num);
+            num.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8));
+            num.setSingleLine(true);
+            num.setMinWidth(Ui.dp(a, 60));
+            LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(-2, -2, 0f);
+            numLp.setMarginEnd(Ui.dp(a, 14));
+            row.addView(num, numLp);
 
             LinearLayout mid = new LinearLayout(a);
             mid.setOrientation(LinearLayout.VERTICAL);
-            mid.setPadding(Ui.dp(a, 10), 0, 0, 0);
+            mid.setPaddingRelative(0, 0, Ui.dp(a, 10), 0);
             TextView route = Ui.text(a, repo.label(t.fromId) + " ، " + repo.label(t.toId), 13, Ui.INK, true);
             TextView times = Ui.text(a, TrainRepo.hm(t.dep) + "  ←  " + TrainRepo.hm(t.arr) + "   ·   " + t.stops + " محطة",
                     11, Ui.MUTED, false);

@@ -145,7 +145,9 @@ public class TrainActivity extends Activity {
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = Ui.text(this, "قطار " + t.name, 23, Color.WHITE, true);
-        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleLp.setMarginEnd(dp(12));
+        titleRow.addView(title, titleLp);
 
         TextView type = Ui.text(this, TrainRepo.key(t.type), 11, 0xFF102A43, true);
         type.setBackground(rounded(0xFF9FE7E8, 0, 10));

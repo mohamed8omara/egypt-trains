@@ -180,7 +180,9 @@ public class Ui {
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        loadFonts(c);
+        if (FONT_REG != null) t.setTypeface(bold ? FONT_BOLD : FONT_REG);
+        else if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
 
@@ -243,6 +245,7 @@ public class Ui {
         TextView name = text(c, t.name + (t.type.isEmpty() ? "" : " · " + TrainRepo.key(t.type)), 14, NAVY, true);
         TextView route = text(c, fromName + " ← " + toName, 11, MUTED, false);
         route.setPadding(0, dp(c, 3), 0, 0);
+        mid.setPaddingRelative(0, 0, dp(c, 8), 0);
         mid.addView(name);
         mid.addView(route);
         row.addView(mid, new LinearLayout.LayoutParams(0, -2, 3f));
