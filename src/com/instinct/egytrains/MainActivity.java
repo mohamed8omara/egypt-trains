@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    public static final String VERSION_NAME = "1.1";
+    public static final String VERSION_NAME = "1.2";
 
     private FrameLayout contentBox;
     private LinearLayout navBar;
@@ -167,7 +167,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
-        t.setText("قطار مصر 🚆");
+        t.setText("قطارات مصر 🚆");
         t.setTextSize(20);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(Color.WHITE);
@@ -258,19 +258,29 @@ public class MainActivity extends Activity implements Tabs.Nav {
     }
 
     private void ensureUpgradeData() {
-        boolean tt = true, pr = true;
+        boolean tt = true, pr = true, st = true;
         try {
             tt = store.countTimetable() == 0 || store.getMeta("tt_date") == null;
             pr = store.countPairs() == 0;
+            // An older install can hold a short station list. Top it up from the bundled snapshot
+            // without touching saved pairs, history or the timetable.
+            st = store.countStations() < bundledStationCount();
         } catch (Throwable ignored) {
         }
         final boolean needTt = tt;
         final boolean needPairs = pr;
-        if (!needTt && !needPairs) {
+        final boolean needStations = st;
+        if (!needTt && !needPairs && !needStations) {
             exec.submit(this::autoRefreshOnce);
             return;
         }
         exec.submit(() -> {
+            if (needStations) {
+                try {
+                    importStations();
+                } catch (Throwable ignored) {
+                }
+            }
             if (needPairs) {
                 try {
                     importPairs();
@@ -293,9 +303,37 @@ public class MainActivity extends Activity implements Tabs.Nav {
                     }
                 }
             }
+            if (needStations) {
+                try {
+                    TrainRepo.invalidate();
+                    TrainRepo.get(store);
+                } catch (Throwable ignored) {
+                }
+                ui.post(this::refreshTabs);
+            }
             autoRefreshOnce();
         });
     }
+
+    /** How many stations the bundled snapshot holds, so an old install can be topped up. */
+    private int bundledStationCount() {
+        if (bundledStations > 0) return bundledStations;
+        int n = 0;
+        try {
+            BufferedReader r = new BufferedReader(new InputStreamReader(
+                    new GZIPInputStream(getAssets().open("stations.jsonl.gz")), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (!line.trim().isEmpty()) n++;
+            }
+            r.close();
+        } catch (Throwable ignored) {
+        }
+        bundledStations = n;
+        return n;
+    }
+
+    private static int bundledStations = 0;
 
     private void autoRefreshOnce() {
         try {
@@ -311,7 +349,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     }
 
     private void importStations() throws Exception {
-        ui.post(() -> progressLabel.setText("تجهيز المحطات…"));
+        ui.post(() -> { if (progressLabel != null) progressLabel.setText("تجهيز المحطات…"); });
         InputStream raw = getAssets().open("stations.jsonl.gz");
         BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), "UTF-8"));
         List<Store.Station> batch = new ArrayList<>();
@@ -330,7 +368,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     }
 
     private void importPairs() throws Exception {
-        ui.post(() -> progressLabel.setText("نسخ جداول القطارات إلى الجهاز…"));
+        ui.post(() -> { if (progressLabel != null) progressLabel.setText("نسخ جداول القطارات إلى الجهاز…"); });
         InputStream raw = getAssets().open("pairs.jsonl.gz");
         long total = 445165L;
         try {
@@ -365,8 +403,8 @@ public class MainActivity extends Activity implements Tabs.Nav {
                         final int fp = pct;
                         final int fn = n;
                         ui.post(() -> {
-                            progressBar.setProgress(fp);
-                            progressLabel.setText("نسخ جداول القطارات إلى الجهاز… " + fn + " مسار");
+                            if (progressBar != null) progressBar.setProgress(fp);
+                            if (progressLabel != null) progressLabel.setText("نسخ جداول القطارات إلى الجهاز… " + fn + " مسار");
                         });
                     }
                 }
@@ -377,11 +415,11 @@ public class MainActivity extends Activity implements Tabs.Nav {
             r.close();
         }
         final int fn = n;
-        ui.post(() -> progressLabel.setText("تم تجهيز " + fn + " مسار"));
+        ui.post(() -> { if (progressLabel != null) progressLabel.setText("تم تجهيز " + fn + " مسار"); });
     }
 
     private void importTimetable() throws Exception {
-        ui.post(() -> progressLabel.setText("نسخ جدول القطارات الكامل…"));
+        ui.post(() -> { if (progressLabel != null) progressLabel.setText("نسخ جدول القطارات الكامل…"); });
         InputStream raw = getAssets().open("timetable.jsonl.gz");
         BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), "UTF-8"), 1 << 16);
         List<String[]> batch = new ArrayList<>();
@@ -398,7 +436,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
                 store.putTimetable(batch);
                 batch.clear();
                 final int fn = n;
-                ui.post(() -> progressLabel.setText("نسخ جدول القطارات الكامل… " + fn + " قطار"));
+                ui.post(() -> { if (progressLabel != null) progressLabel.setText("نسخ جدول القطارات الكامل… " + fn + " قطار"); });
             }
         }
         if (!batch.isEmpty()) store.putTimetable(batch);
@@ -413,7 +451,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
         box.setPadding(dp(24), dp(24), dp(24), dp(24));
         box.setBackgroundColor(CANVAS);
         TextView t = new TextView(this);
-        t.setText("قطر مصر  🚆");
+        t.setText("قطارات مصر  🚆");
         t.setTextSize(28);
         t.setTextColor(NAVY);
         t.setTypeface(Typeface.DEFAULT_BOLD);

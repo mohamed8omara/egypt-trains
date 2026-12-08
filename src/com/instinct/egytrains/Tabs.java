@@ -248,9 +248,12 @@ public class Tabs {
             final EditText search = new EditText(a);
             search.setHint("ابحث عن محطة");
             box.addView(search);
+            TextView legend = Ui.text(a, "● محطة رئيسية   ·   ○ محطة فرعية", 11, Ui.MUTED, false);
+            legend.setPadding(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 6));
+            box.addView(legend);
             final ListView lv = new ListView(a);
             final List<String> labels = new ArrayList<>();
-            for (Store.Station s : all) labels.add(s.label());
+            for (Store.Station s : all) labels.add(mark(s));
             final ArrayAdapter<String> ad = new ArrayAdapter<>(a, android.R.layout.simple_list_item_1, labels);
             lv.setAdapter(ad);
             box.addView(lv, new LinearLayout.LayoutParams(-1, Ui.dp(a, 320)));
@@ -278,7 +281,7 @@ public class Tabs {
                     labels.clear();
                     all.clear();
                     all.addAll(filtered);
-                    for (Store.Station st : filtered) labels.add(st.label());
+                    for (Store.Station st : filtered) labels.add(mark(st));
                     ad.notifyDataSetChanged();
                 }
             });
@@ -358,6 +361,11 @@ public class Tabs {
             };
             more[0].run();
         }
+    }
+
+    /** Main or branch marker for the station pickers. It is a label only: nothing is filtered by it. */
+    static String mark(Store.Station s) {
+        return (s.starter ? "● " : "○ ") + s.label();
     }
 
     // ---------------- trains ----------------
@@ -536,7 +544,7 @@ public class Tabs {
             col.addView(menuRow(a, "⚙", "الإعدادات وتحديث البيانات", "تحديث قاعدة البيانات وإظهار آخر تحديث", v -> nav.openSettings()));
             col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a)
                     .setTitle("عن التطبيق")
-                    .setMessage("قطر مصر — الإصدار " + MainActivity.VERSION_NAME + "\n\n"
+                    .setMessage("قطارات مصر — الإصدار " + MainActivity.VERSION_NAME + "\n\n"
                             + "المواعيد من جدول قطارات سكك حديد مصر المحفوظ داخل التطبيق. "
                             + "الأسعار بتظهر فقط لما نظام الحجز يرجّعها، وغير كده بنقول إنها غير متاحة.\n\n"
                             + "الجدول اللي عندنا فيه " + TrainRepo.get(store).count() + " قطار و"

@@ -93,3 +93,23 @@ Signing: the release keystore is not in this archive. Updates must be signed wit
 - Fixed a midnight wrap: a stop with arrival 23:58 and departure 00:05 now shows the departure on
   the next day instead of before the arrival.
 - Settings and About show the real version from `MainActivity.VERSION_NAME`.
+
+## Build 1.2
+
+Base: the `egypt-trains-work` tree from the archive the user supplied (which itself started from our
+1.0), plus the pieces 1.1 added that the archive did not have.
+
+- Kept from that tree: the Arabic search normalisation in `Store` (NFD, alef/hamza, yaa/alef
+  maqsura, taa marbuta, tatweel, diacritics), the removal of the `LIMIT 400` station cap, the
+  main/branch marker in the pickers (a label only, nothing is filtered by it), the station top-up
+  for older installs, the null-safe progress updates, `tools/validate_data.py`, the Gradle files,
+  and the app title "قطارات مصر".
+- Ported in from 1.1 because the archive did not have them: `TrainActivity` (every stop with its
+  real name, arrival, departure and distance), the station/train indexes, the trains-tab search by
+  station name, per-tab state, the midnight departure fix, and the single version string.
+- Search now also ignores spacing: "بورسعيد" and "بور سعيد" find the same station, in both the
+  station pickers and the trains tab.
+
+`bash build.sh` remains the shipped build path. The Gradle files are for opening the project in
+Android Studio; they were not executed here (no Gradle in this environment), so they are
+scaffolding, not a verified build.

@@ -36,8 +36,10 @@ public class TrainRepo {
         public List<Boolean> hasArr = new ArrayList<>();
         public List<Boolean> hasDep = new ArrayList<>();
         private final Map<String, Integer> idx = new HashMap<>();
-        /** Lower-case number and every stop name, so the train search can match any station. */
+        /** Normalised number and every stop name, so the train search can match any station. */
         public String hay = "";
+        /** The same string with spaces removed, so "بورسعيد" and "بور سعيد" both match. */
+        public String hayFlat = "";
 
         /** Position of this station on the route, or -1 when the train does not call there. */
         public int pos(String stationId) {
@@ -149,10 +151,21 @@ public class TrainRepo {
         for (Map.Entry<String, List<TrainInfo>> e : departByStation.entrySet()) sortAt(e.getValue(), e.getKey());
         // One searchable string per train: its number plus every station it calls at, so typing a
         // station name finds the trains that stop there, not only the ones that start or end there.
+        Map<String, String> normLabels = new HashMap<>();
         for (TrainInfo t : trains) {
             StringBuilder sb = new StringBuilder(t.name).append(' ');
-            for (String id : t.stopIds) sb.append(label(id)).append(' ');
-            t.hay = sb.toString().toLowerCase();
+            for (String id : t.stopIds) {
+                String n = normLabels.get(id);
+                if (n == null) {
+                    n = Store.normalizeStationQuery(label(id));
+                    normLabels.put(id, n);
+                }
+                sb.append(n).append(' ');
+            }
+            // The pieces are already normalised (station labels) or digits (the train number),
+            // so the joined string needs no second pass over the normaliser.
+            t.hay = sb.toString().trim().replaceAll("\\s+", " ");
+            t.hayFlat = t.hay.replace(" ", "");
         }
     }
 
@@ -260,10 +273,12 @@ public class TrainRepo {
     /** Text or class filter. A query matches the train number or any station it calls at. */
     public List<TrainInfo> filter(List<TrainInfo> list, String query, String typeKey) {
         List<TrainInfo> out = new ArrayList<>();
-        String q = query == null ? "" : query.trim().toLowerCase();
+        String q = Store.normalizeStationQuery(query);
+        String qFlat = q.replace(" ", "");
         for (TrainInfo t : list) {
             if (typeKey != null && !key(t.type).equals(typeKey)) continue;
-            if (!q.isEmpty() && !t.hay.contains(q)) continue;
+            if (!q.isEmpty() && !t.hay.contains(q)
+                    && (qFlat.isEmpty() || !t.hayFlat.contains(qFlat))) continue;
             out.add(t);
         }
         return out;

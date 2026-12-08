@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import java.util.ArrayList;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,23 +97,50 @@ public class Store extends SQLiteOpenHelper {
 
     public List<Station> allStations() {
         List<Station> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations ORDER BY ar", null);
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations ORDER BY st DESC, ar", null);
         try {
             while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
         } finally { c.close(); }
         return out;
     }
 
+    /**
+     * Search every imported station, including small stops. The old LIMIT 400 silently hid
+     * the remaining stations (the bundled snapshot contains 904). Normalize Arabic spelling
+     * so alef/hamza, yaa/alef maqsura, ta marbuta, tatweel and diacritics do not block matches.
+     */
     public List<Station> stations(String query) {
         List<Station> out = new ArrayList<>();
-        String q = "%" + (query == null ? "" : query.trim()) + "%";
+        String q = normalizeStationQuery(query);
+        String qFlat = q.replace(" ", "");
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,en,ar,st FROM stations WHERE ar LIKE ? OR en LIKE ? OR id LIKE ? ORDER BY ar",
-                new String[]{q, q, q});
+                "SELECT id,en,ar,st FROM stations ORDER BY st DESC, ar", null);
         try {
-            while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
+            while (c.moveToNext()) {
+                Station station = new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1);
+                String ar = normalizeStationQuery(station.ar);
+                String en = normalizeStationQuery(station.en);
+                // Spacing is not something a person types consistently: "بورسعيد" and "بور سعيد"
+                // have to find the same station.
+                if (q.isEmpty() || ar.contains(q) || en.contains(q) || station.id.contains(q)
+                        || (!qFlat.isEmpty() && (ar.replace(" ", "").contains(qFlat)
+                            || en.replace(" ", "").contains(qFlat)))) {
+                    out.add(station);
+                }
+            }
         } finally { c.close(); }
         return out;
+    }
+
+    public static String normalizeStationQuery(String value) {
+        if (value == null) return "";
+        String s = Normalizer.normalize(value.trim().toLowerCase(java.util.Locale.ROOT), Normalizer.Form.NFD);
+        s = s.replaceAll("[\\u064B-\\u065F\\u0670]", ""); // Arabic diacritics
+        s = s.replace("ـ", ""); // tatweel
+        s = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا');
+        s = s.replace('ى', 'ي').replace('ئ', 'ي').replace('ؤ', 'و').replace('ة', 'ه');
+        s = s.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        return s.replaceAll("\\s+", " ");
     }
 
     public Station station(String id) {

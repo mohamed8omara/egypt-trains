@@ -219,6 +219,12 @@ public class SearchActivity extends Activity {
         q.setHint("اكتب اسم المحطة بالعربي أو الإنجليزي");
         q.setSingleLine(true);
         box.addView(q);
+        TextView legend = new TextView(this);
+        legend.setText("● محطة رئيسية   ·   ○ محطة فرعية");
+        legend.setTextSize(11);
+        legend.setTextColor(MUTED);
+        legend.setPadding(dp(4), dp(2), dp(4), dp(6));
+        box.addView(legend);
         final ListView lv = new ListView(this);
         final List<Store.Station> data = new ArrayList<>(store.stations(""));
         final StationAdapter ad = new StationAdapter(data);
@@ -255,7 +261,7 @@ public class SearchActivity extends Activity {
             t.setPadding(dp(8), dp(12), dp(8), dp(12));
             t.setTextSize(15);
             Store.Station s = items.get(i);
-            t.setText(s.ar + "  ·  " + s.en);
+            t.setText((s.starter ? "● " : "○ ") + s.ar + "  ·  " + s.en);
             return t;
         }
     }
