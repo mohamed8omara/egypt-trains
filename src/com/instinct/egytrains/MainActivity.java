@@ -58,9 +58,7 @@ public class MainActivity extends Activity {
     private TextView status, progressLabel;
     private LinearLayout results, content, progressBox;
     private ProgressBar progressBar;
-    private Button btnFrom, btnTo, btnDate, btnSearch, btnRefresh;
-    private TextView refreshStatus;
-    private boolean refreshing;
+    private Button btnFrom, btnTo, btnDate, btnSearch;
     private LinearLayout recentBox;
 
     private static final int ACCENT = 0xFF087E8B;
@@ -87,8 +85,6 @@ public class MainActivity extends Activity {
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         root.addView(progressBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-
-        SyncService.schedule(this);
 
         if (store.countStations() == 0) {
             content.setVisibility(View.GONE);
@@ -138,7 +134,7 @@ public class MainActivity extends Activity {
                 progressBar.setProgress(100);
                 progressBox.setVisibility(View.GONE);
                 content.setVisibility(View.VISIBLE);
-                SyncService.schedule(MainActivity.this);
+                exec.submit(MainActivity.this::autoRefreshOnce);
             });
         });
     }
@@ -157,7 +153,10 @@ public class MainActivity extends Activity {
         }
         final boolean needTt = tt;
         final boolean needPairs = pr;
-        if (!needTt && !needPairs) return;
+        if (!needTt && !needPairs) {
+            exec.submit(this::autoRefreshOnce);
+            return;
+        }
         exec.submit(() -> {
             if (needPairs) {
                 try {
@@ -181,7 +180,25 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            autoRefreshOnce();
         });
+    }
+
+    /**
+     * The one automatic refresh an install ever gets. The marker is claimed before the work starts,
+     * so a crash or a lost connection cannot make it run a second time.
+     */
+    private void autoRefreshOnce() {
+        try {
+            if ("1".equals(store.getMeta("auto_refresh"))) return;
+            store.setMeta("auto_refresh", "1");
+        } catch (Throwable t) {
+            return;
+        }
+        try {
+            Updater.refresh(this, store, dateStr(), true, null);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void importStations() throws Exception {
@@ -339,6 +356,19 @@ public class MainActivity extends Activity {
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(dp(20), dp(20), dp(20), dp(20));
         hero.setBackground(rounded(NAVY, 0, 22));
+        LinearLayout heroTop = new LinearLayout(this);
+        heroTop.setOrientation(LinearLayout.HORIZONTAL);
+        heroTop.setGravity(Gravity.END);
+        TextView settings = new TextView(this);
+        settings.setText("⚙  الإعدادات");
+        settings.setTextSize(12);
+        settings.setTextColor(0xFF9FE7E8);
+        settings.setTypeface(Typeface.DEFAULT_BOLD);
+        settings.setPadding(dp(8), dp(2), dp(8), dp(6));
+        settings.setOnClickListener(v -> startActivity(new android.content.Intent(this, SettingsActivity.class)));
+        heroTop.addView(settings);
+        hero.addView(heroTop);
+
         TextView eyebrow = new TextView(this);
         eyebrow.setText("دليلك الذكي للسفر بالقطار");
         eyebrow.setTextSize(12);
@@ -402,25 +432,6 @@ public class MainActivity extends Activity {
         row.addView(btnSearch, lp2);
         col.addView(row);
 
-        btnRefresh = new Button(this);
-        btnRefresh.setText("⟳  تحديث قاعدة البيانات");
-        btnRefresh.setAllCaps(false);
-        btnRefresh.setTextSize(14);
-        btnRefresh.setTextColor(ACCENT);
-        btnRefresh.setTypeface(Typeface.DEFAULT_BOLD);
-        btnRefresh.setBackground(rounded(Color.WHITE, BORDER, 14));
-        btnRefresh.setOnClickListener(v -> refreshNow());
-        LinearLayout.LayoutParams lpRefresh = new LinearLayout.LayoutParams(-1, -2);
-        lpRefresh.setMargins(0, dp(10), 0, 0);
-        col.addView(btnRefresh, lpRefresh);
-
-        refreshStatus = new TextView(this);
-        refreshStatus.setTextSize(11);
-        refreshStatus.setTextColor(MUTED);
-        refreshStatus.setPadding(dp(4), dp(6), dp(4), 0);
-        refreshStatus.setText(freshnessText());
-        col.addView(refreshStatus);
-
         TextView recentTitle = sectionTitle("عمليات البحث الأخيرة");
         recentTitle.setPadding(0, dp(16), 0, dp(4));
         col.addView(recentTitle);
@@ -440,7 +451,7 @@ public class MainActivity extends Activity {
         col.addView(results);
 
         TextView note = new TextView(this);
-        note.setText("الإصدار 0.8  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
+        note.setText("الإصدار 0.9  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
         note.setTextSize(11);
         note.setTextColor(0xFF888888);
         note.setPadding(0, dp(12), 0, 0);
@@ -604,140 +615,6 @@ public class MainActivity extends Activity {
         });
     }
 
-
-    // ---------------- on-demand database refresh ----------------
-
-    private boolean online() {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return true;
-            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
-            return ni != null && ni.isConnected();
-        } catch (Throwable t) {
-            return true;
-        }
-    }
-
-    private String freshnessText() {
-        String v = null;
-        try {
-            v = store.getMeta("last_refresh");
-        } catch (Throwable ignored) {
-        }
-        if (v == null || v.isEmpty()) return "لسه ما اتعملش تحديث كامل من التطبيق.";
-        long ts;
-        try {
-            ts = Long.parseLong(v);
-        } catch (Exception e) {
-            return "لسه ما اتعملش تحديث كامل من التطبيق.";
-        }
-        return "آخر تحديث: " + whenText(ts);
-    }
-
-    private String whenText(long ts) {
-        Calendar then = Calendar.getInstance();
-        then.setTimeInMillis(ts);
-        Calendar now = Calendar.getInstance();
-        if (sameDay(now, then)) return "اليوم " + clockText(then);
-        Calendar yesterday = (Calendar) now.clone();
-        yesterday.add(Calendar.DAY_OF_YEAR, -1);
-        if (sameDay(yesterday, then)) return "أمس " + clockText(then);
-        return new SimpleDateFormat("d/M/yyyy", Locale.US).format(then.getTime()) + " · " + clockText(then);
-    }
-
-    private static boolean sameDay(Calendar a, Calendar b) {
-        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR)
-                && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR);
-    }
-
-    private static String clockText(Calendar c) {
-        int h = c.get(Calendar.HOUR_OF_DAY);
-        int m = c.get(Calendar.MINUTE);
-        int h12 = h % 12;
-        if (h12 == 0) h12 = 12;
-        return h12 + ":" + (m < 10 ? "0" + m : String.valueOf(m)) + (h < 12 ? " ص" : " م");
-    }
-
-    private void setRefreshStatus(String text) {
-        if (refreshStatus != null) refreshStatus.setText(text);
-    }
-
-    private void refreshNow() {
-        if (refreshing) return;
-        if (!online()) {
-            setRefreshStatus("لا يوجد اتصال بالإنترنت. وصّل الشبكة وجرّب تاني.\n" + freshnessText());
-            return;
-        }
-        refreshing = true;
-        btnRefresh.setEnabled(false);
-        btnRefresh.setAlpha(0.6f);
-        setRefreshStatus("جارٍ تحديث قاعدة البيانات…");
-        exec.submit(() -> {
-            boolean ok = true;
-            int trains = 0;
-            int pairs = 0;
-            try {
-                final String ds = dateStr();
-                if (store.countStations() == 0) {
-                    ui.post(() -> setRefreshStatus("تجهيز المحطات…"));
-                    importStations();
-                }
-                ui.post(() -> setRefreshStatus("تحديث جدول القطارات…"));
-                List<String[]> rows = Net.fetchTimetable(ds);
-                if (rows != null && !rows.isEmpty()) {
-                    store.clearTimetable();
-                    store.putTimetable(rows);
-                    store.setMeta("tt_date", ds);
-                    store.setMeta("tt_attempt", ds);
-                    trains = rows.size();
-                } else {
-                    ok = false;
-                }
-                ui.post(() -> setRefreshStatus("تحديث المسارات المحفوظة…"));
-                for (String[] pr : store.recent(25)) {
-                    try {
-                        List<Model.Train> live = Net.enrFetch(pr[0], pr[1], ds, false);
-                        if (live == null) {
-                            ok = false;
-                            continue;
-                        }
-                        String payload = Model.toPayload(live);
-                        Store.Pair old = store.getPair(pr[0], pr[1]);
-                        store.putPair(pr[0], pr[1], payload, "live");
-                        if (old == null || !old.payload.equals(payload)) {
-                            Net.fsPutPair(MainActivity.this, pr[0], pr[1], payload, ds);
-                        }
-                        pairs++;
-                    } catch (Throwable ignored) {
-                        ok = false;
-                    }
-                }
-                if (ok) store.setMeta("last_refresh", String.valueOf(System.currentTimeMillis()));
-            } catch (Throwable t) {
-                ok = false;
-            }
-            final boolean fok = ok;
-            final int ftrains = trains;
-            final int fpairs = pairs;
-            ui.post(() -> {
-                refreshing = false;
-                btnRefresh.setEnabled(true);
-                btnRefresh.setAlpha(1f);
-                String line;
-                if (fok) {
-                    StringBuilder sb = new StringBuilder("تم تحديث قاعدة البيانات");
-                    if (ftrains > 0) sb.append(" · ").append(ftrains).append(" قطار");
-                    if (fpairs > 0) sb.append(" · ").append(fpairs).append(" مسار محفوظ");
-                    line = sb.toString();
-                } else if (ftrains > 0 || fpairs > 0) {
-                    line = "تم تحديث جزء من البيانات وتعذر الباقي. جرّب تاني لما الشبكة تبقى أحسن.";
-                } else {
-                    line = "تعذر تحديث قاعدة البيانات. اتأكد من الاتصال وجرّب تاني.";
-                }
-                setRefreshStatus(line + "\n" + freshnessText());
-            });
-        });
-    }
 
     private void loadRecentRoutes() {
         if (recentBox == null) return;
