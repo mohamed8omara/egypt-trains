@@ -293,9 +293,8 @@ public class TrainRepo {
         if (t.equals("Suburban")) return "ضواحي";
         if (t.equals("Speed")) return "سريع";
         if (t.equals("Renovated")) return "مجدد";
-        if (t.equals("AC 3")) return "مكيف ثالثة";
+        if (t.equals("AC 3") || t.equals("Third Good Air")) return "مكيف ثالثة"; // same class under two ENR spellings
         if (t.equals("AC3 Bahri")) return "مكيف ثالثة بحري";
-        if (t.equals("Third Good Air")) return "ثالثة مكيفة";
         if (t.isEmpty()) return "غير محدد";
         return t;
     }
