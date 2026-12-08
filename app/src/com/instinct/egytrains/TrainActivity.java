@@ -125,10 +125,10 @@ public class TrainActivity extends Activity {
     private View header(TrainRepo repo, TrainRepo.TrainInfo t) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(Ui.HEADER, 0, 22));
-        card.setPadding(dp(18), dp(14), dp(18), dp(16));
+        card.setBackgroundColor(Ui.HEADER);
+        card.setPadding(dp(20), dp(14), dp(20), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(16), dp(14), dp(16), dp(10));
+        lp.setMargins(0, 0, 0, dp(10));
         card.setLayoutParams(lp);
 
         TextView back = new TextView(this);

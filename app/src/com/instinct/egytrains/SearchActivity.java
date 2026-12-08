@@ -99,8 +99,8 @@ public class SearchActivity extends Activity {
 
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
-        hero.setBackground(rounded(Ui.HEADER, 0, 22));
+        hero.setPadding(dp(20), dp(16), dp(20), dp(16));
+        hero.setBackgroundColor(Ui.HEADER);
         TextView back = new TextView(this);
         back.setText("→  رجوع");
         back.setTextSize(13);
@@ -122,7 +122,7 @@ public class SearchActivity extends Activity {
         sub.setPadding(0, dp(4), 0, 0);
         hero.addView(sub);
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
-        heroLp.bottomMargin = dp(10);
+        heroLp.setMargins(-dp(16), -dp(14), -dp(16), dp(10));
         col.addView(hero, heroLp);
 
         col.addView(sectionTitle("احجز خط سير رحلتك"));

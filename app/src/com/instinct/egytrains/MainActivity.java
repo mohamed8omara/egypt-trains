@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    public static final String VERSION_NAME = "1.5";
+    public static final String VERSION_NAME = "1.6";
     private String appliedTheme = "";
 
     private FrameLayout contentBox;
@@ -159,10 +159,10 @@ public class MainActivity extends Activity implements Tabs.Nav {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(rounded(Ui.HEADER, 0, 22));
-        card.setPadding(dp(18), dp(14), dp(18), dp(14));
+        card.setBackgroundColor(Ui.HEADER);
+        card.setPadding(dp(20), dp(14), dp(20), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(16), dp(14), dp(16), dp(6));
+        lp.setMargins(0, 0, 0, dp(6));
         card.setLayoutParams(lp);
 
         LinearLayout texts = new LinearLayout(this);

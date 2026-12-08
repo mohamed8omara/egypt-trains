@@ -53,12 +53,12 @@ public class SettingsActivity extends Activity {
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(Ui.CANVAS);
         outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        outer.setPadding(dp(16), dp(20), dp(16), dp(20));
+        outer.setPadding(0, 0, 0, dp(20));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(20), dp(18), dp(20), dp(18));
-        header.setBackground(rounded(Ui.HEADER, 0, 22));
+        header.setBackgroundColor(Ui.HEADER);
 
         LinearLayout backRow = new LinearLayout(this);
         backRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -93,6 +93,7 @@ public class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), 0, dp(16), 0);
         scroll.addView(col);
 
         btnUpdate = new Button(this);
