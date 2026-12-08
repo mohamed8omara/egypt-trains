@@ -1,0 +1,18 @@
+# build output
+build/
+dist/
+*.apk
+*.apk.idsig
+
+# signing material - never commit
+*.jks
+*.keystore
+*.p12
+keystore.properties
+local.properties
+signing.properties
+
+# editor / OS noise
+.idea/
+.gradle/
+.DS_Store

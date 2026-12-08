@@ -1,0 +1,159 @@
+package com.instinct.egytrains;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Store extends SQLiteOpenHelper {
+
+    public static class Station {
+        public String id, en, ar;
+        public boolean starter;
+        public Station(String id, String en, String ar, boolean starter) {
+            this.id = id; this.en = en; this.ar = ar; this.starter = starter;
+        }
+        public String label() {
+            if (ar == null || ar.isEmpty()) return en;
+            if (en == null || en.isEmpty()) return ar;
+            return ar + " · " + en;
+        }
+    }
+
+    public static class Pair {
+        public String payload;
+        public long fetched;
+        public Pair(String payload, long fetched) { this.payload = payload; this.fetched = fetched; }
+    }
+
+    private static final int VERSION = 1;
+
+    public Store(Context c) {
+        super(c, "egytrains.db", null, VERSION);
+    }
+
+    @Override
+    public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE stations(id TEXT PRIMARY KEY, en TEXT, ar TEXT, st INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE pairs(f TEXT NOT NULL, t TEXT NOT NULL, payload TEXT NOT NULL, src TEXT, fetched INTEGER NOT NULL, PRIMARY KEY(f,t))");
+        db.execSQL("CREATE TABLE recent(f TEXT NOT NULL, t TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(f,t))");
+        db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)");
+        db.execSQL("CREATE INDEX idx_st_ar ON stations(ar)");
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase db, int o, int n) { }
+
+    public void putStations(List<Station> list) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Station s : list) {
+                ContentValues cv = new ContentValues();
+                cv.put("id", s.id);
+                cv.put("en", s.en);
+                cv.put("ar", s.ar);
+                cv.put("st", s.starter ? 1 : 0);
+                db.insertWithOnConflict("stations", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public int countStations() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM stations", null);
+        try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
+    }
+
+    public List<Station> stations(String query) {
+        List<Station> out = new ArrayList<>();
+        String q = "%" + (query == null ? "" : query.trim()) + "%";
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,en,ar,st FROM stations WHERE ar LIKE ? OR en LIKE ? OR id LIKE ? ORDER BY st DESC, ar LIMIT 400",
+                new String[]{q, q, q});
+        try {
+            while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
+        } finally { c.close(); }
+        return out;
+    }
+
+    public Station station(String id) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations WHERE id=?", new String[]{id});
+        try {
+            if (c.moveToNext()) return new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1);
+        } finally { c.close(); }
+        return null;
+    }
+
+    public Map<String, String> stationLabels(List<String> ids) {
+        Map<String, String> m = new HashMap<>();
+        if (ids == null || ids.isEmpty()) return m;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) { if (i > 0) sb.append(","); sb.append("?"); }
+        String[] args = ids.toArray(new String[0]);
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,ar,en FROM stations WHERE id IN (" + sb + ")", args);
+        try {
+            while (c.moveToNext()) {
+                String ar = c.getString(1), en = c.getString(2);
+                m.put(c.getString(0), (ar == null || ar.isEmpty()) ? en : ar);
+            }
+        } finally { c.close(); }
+        return m;
+    }
+
+    public Pair getPair(String f, String t) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT payload,fetched FROM pairs WHERE f=? AND t=?", new String[]{f, t});
+        try {
+            if (c.moveToNext()) return new Pair(c.getString(0), c.getLong(1));
+        } finally { c.close(); }
+        return null;
+    }
+
+    public void putPair(String f, String t, String payload, String src) {
+        ContentValues cv = new ContentValues();
+        cv.put("f", f);
+        cv.put("t", t);
+        cv.put("payload", payload);
+        cv.put("src", src);
+        cv.put("fetched", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("pairs", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void touchRecent(String f, String t) {
+        ContentValues cv = new ContentValues();
+        cv.put("f", f);
+        cv.put("t", t);
+        cv.put("ts", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("recent", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public List<String[]> recent(int limit) {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT f,t FROM recent ORDER BY ts DESC LIMIT " + limit, null);
+        try {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), c.getString(1)});
+        } finally { c.close(); }
+        return out;
+    }
+
+    public String getMeta(String k) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT v FROM meta WHERE k=?", new String[]{k});
+        try { if (c.moveToNext()) return c.getString(0); } finally { c.close(); }
+        return null;
+    }
+
+    public void setMeta(String k, String v) {
+        ContentValues cv = new ContentValues();
+        cv.put("k", k);
+        cv.put("v", v);
+        getWritableDatabase().insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+}
