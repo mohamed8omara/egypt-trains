@@ -63,6 +63,14 @@ public class Ui {
         String k = apply(a);
         a.getWindow().setStatusBarColor(HEADER);
         a.getWindow().setNavigationBarColor(CARD);
+        // The app theme is a Light one, so its action bar stays near-white in dark mode unless recoloured.
+        android.app.ActionBar bar = a.getActionBar();
+        if (bar != null && DARK) {
+            bar.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(CARD));
+            android.text.SpannableString t = new android.text.SpannableString(String.valueOf(a.getTitle()));
+            t.setSpan(new android.text.style.ForegroundColorSpan(NAVY), 0, t.length(), 0);
+            bar.setTitle(t);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             int f = a.getWindow().getDecorView().getSystemUiVisibility();
             if (DARK) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
