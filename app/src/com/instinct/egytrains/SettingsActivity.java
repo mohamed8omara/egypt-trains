@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,9 +35,15 @@ public class SettingsActivity extends Activity {
     private boolean running;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.scaled(base));
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.chrome(this);
+        Ui.installFont(this);
         store = new Store(this);
         setContentView(build());
     }
@@ -134,6 +141,36 @@ public class SettingsActivity extends Activity {
             themeRow.addView(bt, lp);
         }
         col.addView(themeRow, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView fontLbl = new TextView(this);
+        fontLbl.setText("حجم الخط");
+        fontLbl.setTextSize(14);
+        fontLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        fontLbl.setTextColor(Ui.NAVY);
+        fontLbl.setPadding(dp(4), dp(18), dp(4), dp(8));
+        col.addView(fontLbl);
+        LinearLayout fontRow = new LinearLayout(this);
+        fontRow.setOrientation(LinearLayout.HORIZONTAL);
+        String curF = String.valueOf(Ui.fontMult(this));
+        String[][] fopts = {{"1.0", "عادي"}, {"1.15", "كبير"}, {"1.3", "أكبر"}};
+        for (String[] o : fopts) {
+            boolean on = o[0].equals(curF);
+            Button fb = new Button(this);
+            fb.setText(o[1]);
+            fb.setAllCaps(false);
+            fb.setTextSize(14);
+            fb.setTypeface(Typeface.DEFAULT_BOLD);
+            fb.setTextColor(on ? Color.WHITE : Ui.INK);
+            fb.setBackground(rounded(on ? Ui.ACCENT : Ui.CARD, on ? 0 : Ui.BORDER, 14));
+            fb.setOnClickListener(v -> {
+                Ui.setFontMult(this, o[0]);
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            fontRow.addView(fb, lp);
+        }
+        col.addView(fontRow, new LinearLayout.LayoutParams(-1, -2));
 
         TextView note = new TextView(this);
         note.setText("التحديث بينزّل جدول القطارات والمسارات المحفوظة من جديد. لو النت قطع أثناء التحديث، البيانات القديمة تفضل موجودة.");

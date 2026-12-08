@@ -25,6 +25,84 @@ public class Ui {
     public static int GREEN = 0xFF087E63;
     public static boolean DARK = false;
 
+    private static android.graphics.Typeface FONT_REG, FONT_BOLD;
+
+    private static void loadFonts(Context c) {
+        if (FONT_REG != null) return;
+        try {
+            FONT_REG = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/khebrat-regular.ttf");
+            FONT_BOLD = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/khebrat-bold.ttf");
+        } catch (Throwable t) {
+            FONT_REG = null;
+            FONT_BOLD = null;
+        }
+    }
+
+    /** Sets the bundled font on every text view under root (bold stays bold). Safe to call repeatedly. */
+    public static void fontify(View root) {
+        if (root == null) return;
+        loadFonts(root.getContext());
+        if (FONT_REG == null) return;
+        if (root instanceof TextView) {
+            TextView tv = (TextView) root;
+            android.graphics.Typeface cur = tv.getTypeface();
+            if (cur != FONT_REG && cur != FONT_BOLD) {
+                boolean bold = cur != null && cur.isBold();
+                tv.setTypeface(bold ? FONT_BOLD : FONT_REG);
+            }
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) fontify(g.getChildAt(i));
+        }
+    }
+
+    /** Keeps the font applied as screens rebuild their content. */
+    public static void installFont(final android.app.Activity a) {
+        final View decor = a.getWindow().getDecorView();
+        fontify(decor);
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> fontify(decor));
+    }
+
+    /** AlertDialog builder whose dialogs use the app font. */
+    public static class FB extends android.app.AlertDialog.Builder {
+        public FB(Context c, int theme) { super(c, theme); }
+
+        @Override
+        public android.app.AlertDialog create() {
+            final android.app.AlertDialog d = super.create();
+            d.setOnShowListener(x -> {
+                final View v = d.getWindow().getDecorView();
+                fontify(v);
+                v.getViewTreeObserver().addOnGlobalLayoutListener(() -> fontify(v));
+            });
+            return d;
+        }
+    }
+
+    /** "1.0", "1.15" or "1.3": multiplier on the phone's font size. */
+    public static float fontMult(Context c) {
+        String m = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("fontsize", "1.0");
+        try { return Float.parseFloat(m); } catch (Exception e) { return 1.0f; }
+    }
+
+    public static void setFontMult(Context c, String m) {
+        c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("fontsize", m).apply();
+    }
+
+    /** Use from attachBaseContext so every sp size in the app scales. */
+    public static Context scaled(Context base) {
+        float mult = fontMult(base);
+        android.content.res.Configuration cfg = new android.content.res.Configuration(base.getResources().getConfiguration());
+        cfg.fontScale = cfg.fontScale * mult;
+        return base.createConfigurationContext(cfg);
+    }
+
+    /** Identity of what this screen was built with: theme plus font size. */
+    public static String key(Context c) {
+        return (isDark(c) ? "dark" : "light") + "|" + fontMult(c);
+    }
+
     /** "auto" (follow the phone), "light" or "dark". */
     public static String mode(Context c) {
         String m = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("theme", "auto");
@@ -43,7 +121,7 @@ public class Ui {
         return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
-    /** Picks the palette for this context. Call before building any view. Returns "dark" or "light". */
+    /** Picks the palette for this context. Call before building any view. Returns the screen key. */
     public static String apply(Context c) {
         DARK = isDark(c);
         if (DARK) {
@@ -55,10 +133,10 @@ public class Ui {
             CANVAS = 0xFFF3F7FA; BORDER = 0xFFE1EAF0; CARD = 0xFFFFFFFF; HEADER = 0xFF102A43;
             NAVSEL = 0xFFEAF5F7; GREEN = 0xFF087E63;
         }
-        return DARK ? "dark" : "light";
+        return key(c);
     }
 
-    /** Palette plus status bar and navigation bar for an activity. Returns "dark" or "light". */
+    /** Palette plus status bar and navigation bar for an activity. Returns the screen key. */
     public static String chrome(android.app.Activity a) {
         String k = apply(a);
         a.getWindow().setStatusBarColor(HEADER);

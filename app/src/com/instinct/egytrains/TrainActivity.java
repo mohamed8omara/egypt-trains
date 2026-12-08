@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.content.Context;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -35,13 +36,19 @@ public class TrainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!appliedTheme.isEmpty() && Ui.isDark(this) != appliedTheme.equals("dark")) recreate();
+        if (!appliedTheme.isEmpty() && !Ui.key(this).equals(appliedTheme)) recreate();
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.scaled(base));
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         appliedTheme = Ui.chrome(this);
+        Ui.installFont(this);
         store = new Store(this);
         String name = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_NAME);
         TrainRepo repo = TrainRepo.get(store);

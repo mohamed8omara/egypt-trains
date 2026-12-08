@@ -23,7 +23,7 @@ import zipfile,shutil,os
 src='build/app.apk'; tmp='build/app2.apk'
 shutil.copy(src,tmp)
 z=zipfile.ZipFile(tmp,'a',zipfile.ZIP_DEFLATED)
-for f in ['assets/pairs.jsonl.gz','assets/stations.jsonl.gz','assets/timetable.jsonl.gz']:
+for f in ['assets/fonts/khebrat-regular.ttf','assets/fonts/khebrat-bold.ttf','assets/pairs.jsonl.gz','assets/stations.jsonl.gz','assets/timetable.jsonl.gz']:
     z.write(f,f)
 z.close()
 shutil.move(tmp,src)
@@ -31,6 +31,6 @@ print("assets added")
 PY
 $BT/zipalign -f 4 build/app.apk build/app.aligned.apk
 mkdir -p dist
-$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE to your release keystore}" --ks-pass "pass:${KS_PASS:?set KS_PASS}" --key-pass "pass:${KEY_PASS:-$KS_PASS}" --out dist/egypt-trains-1.4.apk build/app.aligned.apk
-$BT/apksigner verify --print-certs dist/egypt-trains-1.4.apk | head -5
-ls -la dist/egypt-trains-1.4.apk
+$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE to your release keystore}" --ks-pass "pass:${KS_PASS:?set KS_PASS}" --key-pass "pass:${KEY_PASS:-$KS_PASS}" --out dist/egypt-trains-1.5.apk build/app.aligned.apk
+$BT/apksigner verify --print-certs dist/egypt-trains-1.5.apk | head -5
+ls -la dist/egypt-trains-1.5.apk

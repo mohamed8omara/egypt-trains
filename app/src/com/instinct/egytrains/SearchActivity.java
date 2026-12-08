@@ -68,13 +68,19 @@ public class SearchActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!appliedTheme.isEmpty() && Ui.isDark(this) != appliedTheme.equals("dark")) recreate();
+        if (!appliedTheme.isEmpty() && !Ui.key(this).equals(appliedTheme)) recreate();
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.scaled(base));
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         appliedTheme = Ui.chrome(this);
+        Ui.installFont(this);
         store = new Store(this);
         setContentView(buildContent());
     }
@@ -231,7 +237,7 @@ public class SearchActivity extends Activity {
         lv.setAdapter(ad);
         box.addView(lv, new LinearLayout.LayoutParams(-1, dp(380)));
 
-        final AlertDialog dlg = new AlertDialog.Builder(this, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box).setNegativeButton("إلغاء", null).create();
+        final AlertDialog dlg = new Ui.FB(this, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box).setNegativeButton("إلغاء", null).create();
         q.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -525,7 +531,7 @@ public class SearchActivity extends Activity {
             return;
         }
         if (tr.stops.size() < 2) {
-            new AlertDialog.Builder(SearchActivity.this, Ui.dialogTheme())
+            new Ui.FB(SearchActivity.this, Ui.dialogTheme())
                     .setTitle("محطات التوقف غير متاحة")
                     .setMessage("بيانات محطات هذا القطار غير موجودة في النسخة المحفوظة. اتصل بالإنترنت وابحث عن الرحلة مرة أخرى لتحديث تفاصيل المسار.")
                     .setPositiveButton("حسناً", null)
@@ -566,7 +572,7 @@ public class SearchActivity extends Activity {
             }
             final String body = sb.toString();
             final boolean withTimes = timed;
-            ui.post(() -> new AlertDialog.Builder(SearchActivity.this, Ui.dialogTheme())
+            ui.post(() -> new Ui.FB(SearchActivity.this, Ui.dialogTheme())
                     .setTitle("قطار " + tr.name + (withTimes ? " · وصول / قيام / المحطة" : " · " + tr.stops.size() + " محطة"))
                     .setMessage(body)
                     .setPositiveButton("تم", null)

@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    public static final String VERSION_NAME = "1.4";
+    public static final String VERSION_NAME = "1.5";
     private String appliedTheme = "";
 
     private FrameLayout contentBox;
@@ -73,9 +73,15 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private static final String[] NAV_GLYPHS = {"🏠", "🚉", "🚆", "☰"};
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.scaled(base));
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         appliedTheme = Ui.chrome(this);
+        Ui.installFont(this);
         store = new Store(this);
         if (store.countStations() == 0) {
             FrameLayout root = new FrameLayout(this);
@@ -93,7 +99,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     protected void onResume() {
         super.onResume();
         if (contentBox == null) return;
-        if (!Ui.isDark(this) == appliedTheme.equals("dark")) {
+        if (!Ui.key(this).equals(appliedTheme)) {
             recreate();
             return;
         }

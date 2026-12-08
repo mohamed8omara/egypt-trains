@@ -107,7 +107,7 @@ public class Tabs {
             if (!viewed.isEmpty()) {
                 TextView clear = Ui.text(a, "مسح الكل", 12, Ui.ACCENT, true);
                 clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
-                clear.setOnClickListener(v -> new AlertDialog.Builder(a, Ui.dialogTheme())
+                clear.setOnClickListener(v -> new Ui.FB(a, Ui.dialogTheme())
                         .setTitle("مسح آخر ما شاهدته")
                         .setMessage("هيتشال سجل القطارات اللي شفتها من التطبيق.")
                         .setNegativeButton("إلغاء", null)
@@ -265,7 +265,7 @@ public class Tabs {
             };
             lv.setAdapter(ad);
             box.addView(lv, new LinearLayout.LayoutParams(-1, Ui.dp(a, 320)));
-            final AlertDialog dlg = new AlertDialog.Builder(a, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box)
+            final AlertDialog dlg = new Ui.FB(a, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box)
                     .setNegativeButton("إلغاء", null).create();
             lv.setOnItemClickListener((p, v, pos, id) -> {
                 Store.Station s = all.get(pos);
@@ -552,7 +552,7 @@ public class Tabs {
         public void refresh() {
             col.removeAllViews();
             col.addView(menuRow(a, "⚙", "الإعدادات وتحديث البيانات", "تحديث قاعدة البيانات وإظهار آخر تحديث", v -> nav.openSettings()));
-            col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a, Ui.dialogTheme())
+            col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new Ui.FB(a, Ui.dialogTheme())
                     .setTitle("عن التطبيق")
                     .setMessage("قطارات مصر — الإصدار " + MainActivity.VERSION_NAME + "\n\n"
                             + "المواعيد من جدول قطارات سكك حديد مصر المحفوظ داخل التطبيق. "
@@ -561,7 +561,7 @@ public class Tabs {
                             + store.countStations() + " محطة.")
                     .setPositiveButton("تم", null)
                     .show()));
-            col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new AlertDialog.Builder(a, Ui.dialogTheme())
+            col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new Ui.FB(a, Ui.dialogTheme())
                     .setTitle("مسح آخر ما شاهدته")
                     .setMessage("هيتشال السجل من التطبيق.")
                     .setNegativeButton("إلغاء", null)
