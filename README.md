@@ -1,45 +1,76 @@
-# قطر مصر (Egypt Trains) — Android app source
+# قطر مصر — Android source (Java)
 
-Package `com.instinct.egytrains`, minSdk 24, targetSdk 34. Plain Java, no AndroidX, no
-Firebase SDK: Firestore is reached over its REST API and anonymous auth over the
-Identity Toolkit REST endpoint, so the only build inputs are the Android SDK and a JDK.
+تطبيق للاستعلام عن مواعيد وأسعار القطارات في مصر، مبني بـ Java مباشرةً دون AndroidX أو مكتبات تشغيل خارجية.
 
-## Layout
+## مواصفات المشروع
 
-    AndroidManifest.xml          manifest (permissions, activity, job service)
-    res/values/strings.xml       app name
-    res/drawable/ic_launcher.png launcher icon
-    assets/stations.jsonl.gz     904 stations: {"id","en","ar","st"}
-    assets/pairs.jsonl.gz        17,556 origin/destination rows: {"f","t","tr":[...]}
-    src/com/instinct/egytrains/
-        MainActivity.java        UI, first-run import, search flow
-        Store.java               SQLite: stations, pairs, recent, meta
-        Net.java                 ENR booking API, Firestore REST, anonymous auth
-        Model.java               train/class model, payload (de)serialisation
-        SyncService.java         JobScheduler background refresh (Wi-Fi only)
+- Package: `com.instinct.egytrains`
+- minSdk: 24 (Android 7.0)
+- targetSdk: 34
+- JDK: 17 أو أحدث
+- Android SDK Platform 34 + Build Tools 34.0.0
+- بيانات محلية مضغوطة: 904 محطة و17,556 مساراً.
 
-## Build
+## ما تم تحسينه في هذه النسخة
 
-Needs JDK 17 and Android SDK build-tools 34 + platform 34.
+- إعادة تصميم الواجهة بألوان كحلي/فيروزي وخلفية فاتحة ومساحات وبطاقات مستديرة.
+- تحديث أيقونة التطبيق لتتناسق مع الهوية البصرية.
+- تحسين اختيار محطات القيام والوصول والبحث عن المحطة.
+- إظهار تاريخ السفر كاملاً ومنع اختيار تاريخ سابق.
+- تحسين بطاقات الرحلات وإبراز أقل سعر ظاهر ومدة الرحلة والمسافة.
+- توضيح إمكانية فتح تفاصيل محطات التوقف من بطاقة القطار.
+- تحسين رسائل البحث والأخطاء وحالة زر البحث أثناء التنفيذ.
+- إضافة إعادة محاولة تجهيز البيانات عند فشل الاستيراد الأول.
+- إصلاح إضافة ScrollView لمحتواها مرتين، والتي كانت تمنع إنشاء الشاشة.
+- الإبقاء على قاعدة البيانات المحلية والتحديث الخلفي وبيانات المسارات الأصلية.
 
-    export JAVA_HOME=/path/to/jdk-17
-    export ANDROID_HOME=/path/to/android-sdk
-    bash build.sh
+## بناء APK
 
-`build.sh` compiles resources with aapt2, links the APK, compiles and dexes with javac/d8,
-adds the two asset files, aligns with zipalign and signs with `apksigner`.
+يتطلب البناء تثبيت JDK 17+ وAndroid SDK Platform 34 وBuild Tools 34.0.0.
 
-The signing keystore is NOT in this archive. It lives in the owner's vault; the store and
-key passwords are stored with it there. Any future update to this app must be signed with
-the same key, or Android will refuse to install it over the existing app.
+```bash
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=/path/to/android-sdk
+bash build.sh
+```
 
-## Data
+ينتج APK غير موقّع باسم `build/egypt-trains-unsigned.apk` عند عدم توفير keystore. للتوقيع:
 
-Snapshot taken 2026-12-08 from the ENR booking API
-(`https://obs.enr.gov.eg/api/v1/tickets/search`), the same endpoint the app calls live.
-Fares are in piastres; the UI shows pounds. Class ids map to names in `Model.CLASSES`.
+```bash
+export KEYSTORE=/path/to/release-key.jks
+export KEY_ALIAS=your_alias
+export KEYSTORE_PASSWORD='...'
+export KEY_PASSWORD='...'
+bash build.sh
+```
 
-Firestore project `egypt-trains-4f89b`: collections `stations`, `pairs`, document
-`meta/dataset`. The app reads and writes only `pairs`; `stations` and `meta` are
-admin-seeded. Anonymous read and write rules are intentionally loose for a private
-build and should be tightened before any public release.
+يجب استخدام مفتاح التوقيع الأصلي للتحديث فوق نسخة مثبتة. لا يتضمن هذا المصدر keystore أو كلمات مروره.
+
+## ملاحظات البيانات والاتصال
+
+- بيانات المحطات والمسارات المضمنة لقطة بيانات وليست ضماناً لتوافر المقاعد أو استمرار المواعيد والأسعار.
+- عند توفر الإنترنت، يحاول التطبيق جلب الرحلة من واجهة الحجز الحية؛ يجب مراجعة البيانات النهائية قبل السفر أو الحجز.
+- إعداد Firestore الحالي مخصص لنسخة تطوير خاصة. قواعد القراءة والكتابة المفتوحة لا تصلح للنشر العام ويجب تقييدها قبل أي إطلاق عام.
+- لم يتم تضمين بيانات اعتماد التوقيع أو اختبار اتصال حي بالخدمات الخارجية ضمن حزمة المصدر.
+
+## الملفات
+
+- `src/`: كود Java
+- `res/`: الموارد والأيقونة
+- `assets/`: قواعد المحطات والمسارات
+- `tools/`: أدوات إدارة/تصدير البيانات
+- `build.sh`: بناء APK مباشرة باستخدام أدوات Android SDK
+
+## Build 0.3 changes on top of the redesigned UI
+
+- `assets/timetable.jsonl.gz` added: the official daily timetable (one entry per train with its
+  ordered stops, arrival and departure times, and cumulative distance). Imported on first run and
+  refreshed once a day by `SyncService` when on Wi-Fi.
+- Every stop in a train's route now shows arrival and departure times, taken from that timetable.
+- When the booking API has no direct entry for a pair (it refuses some stations entirely, for
+  example بلكيم and الجميزة), the app finds every train whose route passes through both stations in
+  order and lists it. ENR does not price those pairs, so the card says the price is unavailable.
+- `Store` gained the `tt` table; `Net` gained `fetchTimetable`; `Model` gained `segment`/`mins`.
+
+Signing: the release keystore is not in this archive. Updates must be signed with the same key as
+0.1 and 0.2 or Android will refuse to install them over the existing app.
