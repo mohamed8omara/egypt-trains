@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    public static final String VERSION_NAME = "2.0";
+    public static final String VERSION_NAME = "2.1";
     private String appliedTheme = "";
 
     private FrameLayout contentBox;

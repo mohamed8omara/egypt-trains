@@ -173,9 +173,10 @@ public class TrainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(dp(8), dp(10), dp(8), dp(4));
-        row.addView(col("المحطة", 3f, Ui.MUTED, 11, false));
+        row.addView(col("المحطة", 2.6f, Ui.MUTED, 11, false));
         row.addView(col("وصول", 1.2f, Ui.MUTED, 11, false));
         row.addView(col("قيام", 1.2f, Ui.MUTED, 11, false));
+        row.addView(col("وقوف", 0.9f, Ui.MUTED, 11, false));
         row.addView(col("كم", 0.7f, Ui.MUTED, 11, false));
         return row;
     }
@@ -188,16 +189,21 @@ public class TrainActivity extends Activity {
         boolean end = i == 0 || i == last;
 
         TextView name = Ui.text(this, repo.label(t.stopIds.get(i)), end ? 13 : 12, end ? Ui.NAVY : Ui.INK, end);
-        name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 3f));
+        name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 2.6f));
 
-        String arr = t.hasArr.get(i) ? TrainRepo.hm(t.stopArr.get(i)) : "—";
-        String dep = t.hasDep.get(i) ? TrainRepo.hm(t.stopDep.get(i)) : "—";
+        String arr = t.hasArr.get(i) ? TrainRepo.hm(t.stopArr.get(i)).replace(" (اليوم التالي)", "\n(اليوم التالي)") : "—";
+        String dep = t.hasDep.get(i) ? TrainRepo.hm(t.stopDep.get(i)).replace(" (اليوم التالي)", "\n(اليوم التالي)") : "—";
+        // Real stay at the stop: departure minus arrival, as the timetable gives them. Not shown at the two ends.
+        int stay = t.stopDep.get(i) - t.stopArr.get(i);
+        String stayText = (i == 0 || i == last || !t.hasArr.get(i) || !t.hasDep.get(i)) ? "—"
+                : (stay <= 0 ? "أقل من د" : stay + " د");
         int km = t.stopKm.get(i);
         String kmText = km < 0 ? "—" : String.valueOf(km);
 
         row.addView(name);
         row.addView(col(arr, 1.2f, end ? Ui.INK : Ui.MUTED, 11, end));
         row.addView(col(dep, 1.2f, end ? Ui.INK : Ui.MUTED, 11, end));
+        row.addView(col(stayText, 0.9f, Ui.MUTED, 11, false));
         row.addView(col(kmText, 0.7f, Ui.MUTED, 11, false));
         return row;
     }
