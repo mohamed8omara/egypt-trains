@@ -163,6 +163,8 @@ public class TrainActivity extends Activity {
                 + "  ·  " + t.stops + " محطة";
         String d = TrainRepo.dur(t.arr - t.dep);
         if (!d.isEmpty()) summary = summary + "  ·  " + d;
+        int totalKm = t.stopKm.get(t.stopKm.size() - 1);
+        if (totalKm > 0) summary = summary + "  ·  " + totalKm + " كم";
         TextView times = Ui.text(this, summary, 12, 0xFF9FE7E8, true);
         times.setPadding(0, dp(8), 0, 0);
         card.addView(times);
@@ -177,7 +179,7 @@ public class TrainActivity extends Activity {
         row.addView(col("وصول", 1.2f, Ui.MUTED, 11, false));
         row.addView(col("قيام", 1.2f, Ui.MUTED, 11, false));
         row.addView(col("وقوف", 0.9f, Ui.MUTED, 11, false));
-        row.addView(col("كم", 0.7f, Ui.MUTED, 11, false));
+        row.addView(col("كم من السابقة", 1.0f, Ui.MUTED, 11, false));
         return row;
     }
 
@@ -189,7 +191,13 @@ public class TrainActivity extends Activity {
         boolean end = i == 0 || i == last;
 
         TextView name = Ui.text(this, repo.label(t.stopIds.get(i)), end ? 13 : 12, end ? Ui.NAVY : Ui.INK, end);
-        name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 2.6f));
+        int kmHere = t.stopKm.get(i);
+        TextView fromStart = Ui.text(this, kmHere < 0 ? "" : kmHere + " كم من البداية", 10, Ui.MUTED, false);
+        LinearLayout nameBox = new LinearLayout(this);
+        nameBox.setOrientation(LinearLayout.VERTICAL);
+        nameBox.addView(name);
+        if (kmHere >= 0) nameBox.addView(fromStart);
+        nameBox.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 2.6f));
 
         String arr = t.hasArr.get(i) ? TrainRepo.hm(t.stopArr.get(i)).replace(" (اليوم التالي)", "\n(اليوم التالي)") : "—";
         String dep = t.hasDep.get(i) ? TrainRepo.hm(t.stopDep.get(i)).replace(" (اليوم التالي)", "\n(اليوم التالي)") : "—";
@@ -197,14 +205,19 @@ public class TrainActivity extends Activity {
         int stay = t.stopDep.get(i) - t.stopArr.get(i);
         String stayText = (i == 0 || i == last || !t.hasArr.get(i) || !t.hasDep.get(i)) ? "—"
                 : (stay <= 0 ? "أقل من د" : stay + " د");
-        int km = t.stopKm.get(i);
-        String kmText = km < 0 ? "—" : String.valueOf(km);
+        // Distance from the previous stop: the difference of the cumulative km the timetable gives.
+        int segKm = -1;
+        if (i > 0 && t.stopKm.get(i) >= 0 && t.stopKm.get(i - 1) >= 0 && t.stopKm.get(i) >= t.stopKm.get(i - 1)) {
+            segKm = t.stopKm.get(i) - t.stopKm.get(i - 1);
+        }
+        if (i == 0 && t.stopKm.get(0) >= 0) segKm = 0; // first stop: nothing before it
+        String kmText = segKm < 0 ? "—" : String.valueOf(segKm);
 
-        row.addView(name);
+        row.addView(nameBox);
         row.addView(col(arr, 1.2f, end ? Ui.INK : Ui.MUTED, 11, end));
         row.addView(col(dep, 1.2f, end ? Ui.INK : Ui.MUTED, 11, end));
         row.addView(col(stayText, 0.9f, Ui.MUTED, 11, false));
-        row.addView(col(kmText, 0.7f, Ui.MUTED, 11, false));
+        row.addView(col(kmText, 1.0f, Ui.MUTED, 11, false));
         return row;
     }
 
