@@ -96,7 +96,7 @@ public class Store extends SQLiteOpenHelper {
 
     public List<Station> allStations() {
         List<Station> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations ORDER BY st DESC, ar", null);
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations ORDER BY ar", null);
         try {
             while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
         } finally { c.close(); }
@@ -107,7 +107,7 @@ public class Store extends SQLiteOpenHelper {
         List<Station> out = new ArrayList<>();
         String q = "%" + (query == null ? "" : query.trim()) + "%";
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,en,ar,st FROM stations WHERE ar LIKE ? OR en LIKE ? OR id LIKE ? ORDER BY st DESC, ar LIMIT 400",
+                "SELECT id,en,ar,st FROM stations WHERE ar LIKE ? OR en LIKE ? OR id LIKE ? ORDER BY ar",
                 new String[]{q, q, q});
         try {
             while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
@@ -121,6 +121,19 @@ public class Store extends SQLiteOpenHelper {
             if (c.moveToNext()) return new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1);
         } finally { c.close(); }
         return null;
+    }
+
+    /** Every station label in one query, so the timetable index can name stops without hitting the database. */
+    public Map<String, String> allLabels() {
+        Map<String, String> m = new HashMap<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,ar,en FROM stations", null);
+        try {
+            while (c.moveToNext()) {
+                String ar = c.getString(1), en = c.getString(2);
+                m.put(c.getString(0), (ar == null || ar.isEmpty()) ? en : ar);
+            }
+        } finally { c.close(); }
+        return m;
     }
 
     public Map<String, String> stationLabels(List<String> ids) {

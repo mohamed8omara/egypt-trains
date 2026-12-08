@@ -181,7 +181,7 @@ public class SearchActivity extends Activity {
         col.addView(results);
 
         TextView note = new TextView(this);
-        note.setText("الإصدار 1.0  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز.");
+        note.setText("الإصدار " + MainActivity.VERSION_NAME + "  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز.");
         note.setTextSize(11);
         note.setTextColor(0xFF888888);
         note.setPadding(0, dp(12), 0, 0);
@@ -410,21 +410,16 @@ public class SearchActivity extends Activity {
                     store.clearTimetable();
                     store.putTimetable(rows);
                     store.setMeta("tt_date", ds);
+                    TrainRepo.invalidate();
                 }
             }
-            for (String[] row : store.timetable()) {
+            // The station index answers "which trains call at both" without walking the table.
+            TrainRepo repo = TrainRepo.get(store);
+            for (TrainRepo.TrainInfo ti : repo.between(f, t)) {
                 try {
-                    org.json.JSONArray pts = new org.json.JSONArray(row[2]);
-                    int i = -1, k = -1;
-                    for (int x = 0; x < pts.length(); x++) {
-                        String id = pts.getJSONArray(x).optString(0, "");
-                        if (i < 0 && id.equals(f)) i = x;
-                        else if (i >= 0 && id.equals(t)) { k = x; break; }
-                    }
-                    if (i >= 0 && k > i) {
-                        Model.Train tr = Model.segment(row[0], row[1], pts, i, k);
-                        if (tr != null) out.add(tr);
-                    }
+                    org.json.JSONArray pts = new org.json.JSONArray(ti.pts);
+                    Model.Train tr = Model.segment(ti.name, ti.type, pts, ti.pos(f), ti.pos(t));
+                    if (tr != null) out.add(tr);
                 } catch (Exception ignored) {
                 }
             }
@@ -462,7 +457,7 @@ public class SearchActivity extends Activity {
         card.setLayoutParams(lp);
 
         TextView head = new TextView(this);
-        String type = tr.type == null || tr.type.isEmpty() ? "" : " · " + tr.type;
+        String type = tr.type == null || tr.type.isEmpty() ? "" : " · " + TrainRepo.key(tr.type);
         head.setText("قطار " + tr.name + type);
         head.setTypeface(Typeface.DEFAULT_BOLD);
         head.setTextSize(16);
@@ -515,6 +510,12 @@ public class SearchActivity extends Activity {
         try {
             store.touchViewed(tr.name);
         } catch (Throwable ignored) {
+        }
+        // When the full timetable has this train, open the real stop-by-stop screen. Trains that
+        // only came back from the booking API fall through to the stop list we can build here.
+        if (TrainRepo.get(store).byName(tr.name) != null) {
+            TrainActivity.open(this, tr.name);
+            return;
         }
         if (tr.stops.size() < 2) {
             new AlertDialog.Builder(SearchActivity.this)

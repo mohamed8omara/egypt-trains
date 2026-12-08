@@ -11,8 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * In-memory view of the timetable we ship. Everything the tabs show is computed from here, so
- * every count in the UI is true for our own data rather than copied from anywhere else.
+ * In-memory view of the timetable we ship, with the indexes the screens read from.
+ *
+ * Everything is built once when the table is loaded: a map from train number to train, a map from
+ * station to the trains that call there (in departure order) and, per train, a map from station to
+ * its position on the route. So opening the stations tab or a train detail is a lookup, not a scan
+ * of all 798 routes.
  */
 public class TrainRepo {
 
@@ -24,17 +28,48 @@ public class TrainRepo {
         public int dep;              // minutes from midnight, first stop departure
         public int arr;              // minutes from midnight, last stop arrival
         public int stops;            // number of stops on the route
-        public String pts = "[]";    // raw points, for the stop list
+        public String pts = "[]";    // raw points, kept for segment extraction
         public List<String> stopIds = new ArrayList<>();
         public List<Integer> stopArr = new ArrayList<>();
         public List<Integer> stopDep = new ArrayList<>();
+        public List<Integer> stopKm = new ArrayList<>();
+        public List<Boolean> hasArr = new ArrayList<>();
+        public List<Boolean> hasDep = new ArrayList<>();
+        private final Map<String, Integer> idx = new HashMap<>();
+        /** Lower-case number and every stop name, so the train search can match any station. */
+        public String hay = "";
+
+        /** Position of this station on the route, or -1 when the train does not call there. */
+        public int pos(String stationId) {
+            Integer i = idx.get(stationId);
+            return i == null ? -1 : i;
+        }
     }
 
     private static TrainRepo instance;
+
     private final List<TrainInfo> trains = new ArrayList<>();
+    private final Map<String, TrainInfo> byName = new HashMap<>();
+    private final Map<String, List<TrainInfo>> byStation = new HashMap<>();
+    private final Map<String, List<TrainInfo>> departByStation = new HashMap<>();
+    private final Map<String, String> labels = new HashMap<>();
 
     public static synchronized TrainRepo get(Store store) {
-        if (instance == null || instance.trains.isEmpty()) instance = new TrainRepo(store);
+        if (instance == null || instance.trains.isEmpty()) {
+            List<String[]> rows;
+            Map<String, String> names;
+            try {
+                rows = store.timetable();
+            } catch (Throwable t) {
+                rows = new ArrayList<>();
+            }
+            try {
+                names = store.allLabels();
+            } catch (Throwable t) {
+                names = new HashMap<>();
+            }
+            instance = new TrainRepo(rows, names);
+        }
         return instance;
     }
 
@@ -42,13 +77,8 @@ public class TrainRepo {
         instance = null;
     }
 
-    private TrainRepo(Store store) {
-        List<String[]> rows;
-        try {
-            rows = store.timetable();
-        } catch (Throwable t) {
-            rows = new ArrayList<>();
-        }
+    public TrainRepo(List<String[]> rows, Map<String, String> labelMap) {
+        if (labelMap != null) labels.putAll(labelMap);
         for (String[] row : rows) {
             try {
                 JSONArray pts = new JSONArray(row[2]);
@@ -62,16 +92,28 @@ public class TrainRepo {
                 for (int i = 0; i < pts.length(); i++) {
                     JSONArray p = pts.getJSONArray(i);
                     String id = p.optString(0, "");
-                    int a = mins(p.optString(1, ""));
-                    int d = mins(p.optString(2, ""));
+                    String rawArr = p.optString(1, "");
+                    String rawDep = p.optString(2, "");
+                    int a = mins(rawArr);
+                    int d = mins(rawDep);
                     if (a < 0) a = prev < 0 ? 0 : prev;
-                    if (d < 0) d = a;
                     if (prev >= 0 && a + offset < prev - 720) offset += 1440;
                     int ai = a + offset;
-                    int di = d + offset;
+                    // A departure of 00:05 after an arrival of 23:58 is the next day, not a time
+                    // travel back. Keep the day on the departure instead of showing it earlier.
+                    int di;
+                    if (d < 0) {
+                        di = ai;
+                    } else {
+                        di = d + offset;
+                        if (di < ai) di += 1440;
+                    }
                     t.stopIds.add(id);
                     t.stopArr.add(ai);
                     t.stopDep.add(di);
+                    t.stopKm.add(km(p.optString(3, "")));
+                    t.hasArr.add(!rawArr.isEmpty());
+                    t.hasDep.add(!rawDep.isEmpty());
                     prev = ai;
                 }
                 t.fromId = t.stopIds.get(0);
@@ -88,6 +130,51 @@ public class TrainRepo {
                 return a.dep - b.dep;
             }
         });
+        index();
+    }
+
+    /** Builds the station and train indexes once, after the routes are parsed. */
+    private void index() {
+        for (TrainInfo t : trains) {
+            if (!t.name.isEmpty() && !byName.containsKey(t.name)) byName.put(t.name, t);
+            for (int i = 0; i < t.stopIds.size(); i++) {
+                String id = t.stopIds.get(i);
+                if (id.isEmpty() || t.idx.containsKey(id)) continue;
+                t.idx.put(id, i);
+                list(byStation, id).add(t);
+                if (i < t.stopIds.size() - 1) list(departByStation, id).add(t);
+            }
+        }
+        for (Map.Entry<String, List<TrainInfo>> e : byStation.entrySet()) sortAt(e.getValue(), e.getKey());
+        for (Map.Entry<String, List<TrainInfo>> e : departByStation.entrySet()) sortAt(e.getValue(), e.getKey());
+        // One searchable string per train: its number plus every station it calls at, so typing a
+        // station name finds the trains that stop there, not only the ones that start or end there.
+        for (TrainInfo t : trains) {
+            StringBuilder sb = new StringBuilder(t.name).append(' ');
+            for (String id : t.stopIds) sb.append(label(id)).append(' ');
+            t.hay = sb.toString().toLowerCase();
+        }
+    }
+
+    /** Orders one station's trains by the minute they leave that station. */
+    private void sortAt(List<TrainInfo> list, final String stationId) {
+        Collections.sort(list, new Comparator<TrainInfo>() {
+            @Override public int compare(TrainInfo a, TrainInfo b) {
+                int da = a.stopDep.get(a.pos(stationId));
+                int db = b.stopDep.get(b.pos(stationId));
+                if (da != db) return da - db;
+                return a.name.compareTo(b.name);
+            }
+        });
+    }
+
+    private static List<TrainInfo> list(Map<String, List<TrainInfo>> map, String key) {
+        List<TrainInfo> l = map.get(key);
+        if (l == null) {
+            l = new ArrayList<>();
+            map.put(key, l);
+        }
+        return l;
     }
 
     private static int mins(String hhmm) {
@@ -99,46 +186,64 @@ public class TrainRepo {
         }
     }
 
+    private static int km(String raw) {
+        if (raw == null || raw.isEmpty()) return -1;
+        try {
+            return (int) Math.round(Double.parseDouble(raw));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     public List<TrainInfo> all() { return trains; }
 
     public int count() { return trains.size(); }
 
     public TrainInfo byName(String name) {
-        for (TrainInfo t : trains) if (t.name.equals(name)) return t;
-        return null;
+        return name == null ? null : byName.get(name);
     }
 
-    /** Trains that stop at this station and continue past it. */
+    /** Arabic label for a station id, falling back to the id itself. */
+    public String label(String id) {
+        String n = labels.get(id);
+        return n == null ? id : n;
+    }
+
+    /** Trains that call at this station and continue past it, in departure order. */
     public List<TrainInfo> departing(String stationId) {
-        List<TrainInfo> out = new ArrayList<>();
-        if (stationId == null) return out;
-        for (TrainInfo t : trains) {
-            int i = t.stopIds.indexOf(stationId);
-            if (i >= 0 && i < t.stopIds.size() - 1) out.add(t);
-        }
-        return out;
+        List<TrainInfo> l = stationId == null ? null : departByStation.get(stationId);
+        return l == null ? new ArrayList<TrainInfo>() : new ArrayList<>(l);
     }
 
-    /** Trains that call at both stations, in that order. */
+    /** How many trains call at this station at all, including the ones that end their run there. */
+    public int callingCount(String stationId) {
+        List<TrainInfo> l = stationId == null ? null : byStation.get(stationId);
+        return l == null ? 0 : l.size();
+    }
+
+    /** Trains that call at both stations, in that order. Reads only the origin's index. */
     public List<TrainInfo> between(String fromId, String toId) {
         List<TrainInfo> out = new ArrayList<>();
         if (fromId == null || toId == null) return out;
-        for (TrainInfo t : trains) {
-            int i = t.stopIds.indexOf(fromId);
-            int j = t.stopIds.indexOf(toId);
+        List<TrainInfo> l = byStation.get(fromId);
+        if (l == null) return out;
+        for (TrainInfo t : l) {
+            int i = t.pos(fromId);
+            int j = t.pos(toId);
             if (i >= 0 && j > i) out.add(t);
         }
         return out;
     }
 
-    /** Arrival at the destination and departure from the origin for a train serving both. */
+    /** Departure minute at a station, or -1. */
     public int depAt(TrainInfo t, String stationId) {
-        int i = t.stopIds.indexOf(stationId);
+        int i = t.pos(stationId);
         return i < 0 ? -1 : t.stopDep.get(i);
     }
 
+    /** Arrival minute at a station, or -1. */
     public int arrAt(TrainInfo t, String stationId) {
-        int i = t.stopIds.indexOf(stationId);
+        int i = t.pos(stationId);
         return i < 0 ? -1 : t.stopArr.get(i);
     }
 
@@ -152,15 +257,13 @@ public class TrainRepo {
         return m;
     }
 
+    /** Text or class filter. A query matches the train number or any station it calls at. */
     public List<TrainInfo> filter(List<TrainInfo> list, String query, String typeKey) {
         List<TrainInfo> out = new ArrayList<>();
-        String q = query == null ? "" : query.trim();
+        String q = query == null ? "" : query.trim().toLowerCase();
         for (TrainInfo t : list) {
             if (typeKey != null && !key(t.type).equals(typeKey)) continue;
-            if (!q.isEmpty()) {
-                String hay = t.name + " " + t.fromId + " " + t.toId;
-                if (!hay.toLowerCase().contains(q.toLowerCase()) && !t.name.contains(q)) continue;
-            }
+            if (!q.isEmpty() && !t.hay.contains(q)) continue;
             out.add(t);
         }
         return out;
@@ -191,5 +294,19 @@ public class TrainRepo {
         if (h12 == 0) h12 = 12;
         String s = h12 + ":" + (mm < 10 ? "0" + mm : String.valueOf(mm)) + (h < 12 ? " ص" : " م");
         return day > 0 ? s + " (اليوم التالي)" : s;
+    }
+
+    /** Duration in Arabic, e.g. "٢ س ٣٠ د" written with Latin digits like the rest of the app. */
+    public static String dur(int minutes) {
+        if (minutes <= 0) return "";
+        int h = minutes / 60;
+        int m = minutes % 60;
+        StringBuilder sb = new StringBuilder();
+        if (h > 0) sb.append(h).append(" س");
+        if (m > 0) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append(m).append(" د");
+        }
+        return sb.toString();
     }
 }

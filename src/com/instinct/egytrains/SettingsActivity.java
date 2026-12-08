@@ -120,7 +120,7 @@ public class SettingsActivity extends Activity {
         col.addView(note);
 
         TextView version = new TextView(this);
-        version.setText("الإصدار 0.9");
+        version.setText("الإصدار " + MainActivity.VERSION_NAME);
         version.setTextSize(11);
         version.setTextColor(0xFF888888);
         version.setPadding(dp(4), dp(14), dp(4), 0);

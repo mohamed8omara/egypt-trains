@@ -21,7 +21,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The four tab screens. Every number shown is computed from the timetable we ship. */
+/**
+ * The four tab screens. Every number shown is computed from the timetable we ship.
+ *
+ * Each screen keeps its own state (chosen stations, class filter, search text) and can rebuild
+ * itself in place, so coming back from a train detail or from Settings does not throw away what
+ * the person had picked.
+ */
 public class Tabs {
 
     public interface Nav {
@@ -30,106 +36,135 @@ public class Tabs {
         void refreshTabs();
     }
 
+    /** One tab: its view, and a way to rebuild it against the current timetable. */
+    public interface Screen {
+        View view();
+        void refresh();
+    }
+
     private static final int PAGE = 60;
 
     // ---------------- home ----------------
 
-    public static View home(final Activity a, final Store store, final TrainRepo repo, final Nav nav) {
-        ScrollView sc = new ScrollView(a);
-        final LinearLayout col = new LinearLayout(a);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 24));
-        sc.addView(col);
+    public static class HomeTab implements Screen {
+        private final Activity a;
+        private final Store store;
+        private final Nav nav;
+        private final ScrollView root;
+        private final LinearLayout col;
 
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 20));
-        card.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
-        card.setOnClickListener(v -> nav.openSearch());
-
-        LinearLayout texts = new LinearLayout(a);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.text(a, "إلى أين ستذهب اليوم؟", 19, Ui.NAVY, true);
-        TextView sub = Ui.text(a, "ابحث عن المحطات، القطارات، والمسارات", 12, Ui.MUTED, false);
-        sub.setPadding(0, Ui.dp(a, 5), 0, 0);
-        texts.addView(title);
-        texts.addView(sub);
-        card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView go = Ui.text(a, "🔍", 18, Color.WHITE, true);
-        go.setGravity(Gravity.CENTER);
-        go.setBackground(Ui.rounded(a, Ui.ACCENT, 0, 14));
-        go.setPadding(Ui.dp(a, 14), Ui.dp(a, 10), Ui.dp(a, 14), Ui.dp(a, 10));
-        go.setOnClickListener(v -> nav.openSearch());
-        card.addView(go);
-
-        col.addView(card);
-
-        LinearLayout head = new LinearLayout(a);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 4));
-        TextView h = Ui.text(a, "آخر ما شاهدته", 15, Ui.NAVY, true);
-        head.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
-        final TextView clear = Ui.text(a, "مسح الكل", 12, Ui.ACCENT, true);
-        clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
-        clear.setOnClickListener(v -> new AlertDialog.Builder(a)
-                .setTitle("مسح آخر ما شاهدته")
-                .setMessage("هيتشال سجل القطارات اللي شفتها من التطبيق.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("امسح", (d, w) -> {
-                    store.clearViewed();
-                    nav.refreshTabs();
-                })
-                .show());
-        head.addView(clear);
-        col.addView(head);
-
-        col.addView(Ui.tableHeader(a));
-
-        List<String[]> viewed = store.viewed(8);
-        if (viewed.isEmpty()) {
-            TextView empty = Ui.text(a, "لسه ما شفتش أي قطار. افتح تبويب القطارات واختار قطار لعرض محطاته.", 12, Ui.MUTED, false);
-            empty.setPadding(Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6), 0);
-            col.addView(empty);
-            return sc;
+        public HomeTab(Activity a, Store store, Nav nav) {
+            this.a = a;
+            this.store = store;
+            this.nav = nav;
+            root = new ScrollView(a);
+            col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 24));
+            root.addView(col);
+            refresh();
         }
-        List<TrainRepo.TrainInfo> shown = new ArrayList<>();
-        List<String> ids = new ArrayList<>();
-        for (String[] v : viewed) {
-            TrainRepo.TrainInfo t = repo.byName(v[0]);
-            if (t != null) {
-                shown.add(t);
-                ids.add(t.fromId);
-                ids.add(t.toId);
+
+        public View view() { return root; }
+
+        public void refresh() {
+            col.removeAllViews();
+            final TrainRepo repo = TrainRepo.get(store);
+
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 20));
+            card.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
+            card.setOnClickListener(v -> nav.openSearch());
+
+            LinearLayout texts = new LinearLayout(a);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView title = Ui.text(a, "إلى أين ستذهب اليوم؟", 19, Ui.NAVY, true);
+            TextView sub = Ui.text(a, "ابحث عن المحطات، القطارات، والمسارات", 12, Ui.MUTED, false);
+            sub.setPadding(0, Ui.dp(a, 5), 0, 0);
+            texts.addView(title);
+            texts.addView(sub);
+            card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView go = Ui.text(a, "🔍", 18, Color.WHITE, true);
+            go.setGravity(Gravity.CENTER);
+            go.setBackground(Ui.rounded(a, Ui.ACCENT, 0, 14));
+            go.setPadding(Ui.dp(a, 14), Ui.dp(a, 10), Ui.dp(a, 14), Ui.dp(a, 10));
+            go.setOnClickListener(v -> nav.openSearch());
+            card.addView(go);
+
+            col.addView(card);
+
+            final List<String[]> viewed = store.viewed(8);
+
+            LinearLayout head = new LinearLayout(a);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 4));
+            TextView h = Ui.text(a, "آخر ما شاهدته", 15, Ui.NAVY, true);
+            head.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (!viewed.isEmpty()) {
+                TextView clear = Ui.text(a, "مسح الكل", 12, Ui.ACCENT, true);
+                clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
+                clear.setOnClickListener(v -> new AlertDialog.Builder(a)
+                        .setTitle("مسح آخر ما شاهدته")
+                        .setMessage("هيتشال سجل القطارات اللي شفتها من التطبيق.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("امسح", (d, w) -> {
+                            store.clearViewed();
+                            nav.refreshTabs();
+                        })
+                        .show());
+                head.addView(clear);
             }
+            col.addView(head);
+
+            if (viewed.isEmpty()) {
+                TextView empty = Ui.text(a, "لسه ما شفتش أي قطار. افتح تبويب القطارات واختار قطار لعرض محطاته.", 12, Ui.MUTED, false);
+                empty.setPadding(Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6), 0);
+                col.addView(empty);
+                return;
+            }
+
+            int shownRows = 0;
+            LinearLayout rows = new LinearLayout(a);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            for (String[] v : viewed) {
+                final TrainRepo.TrainInfo t = repo.byName(v[0]);
+                if (t == null) continue;
+                rows.addView(Ui.trainRow(a, t, repo.label(t.fromId), repo.label(t.toId), t.dep, t.arr,
+                        x -> TrainActivity.open(a, t.name)));
+                shownRows++;
+            }
+            if (shownRows == 0) {
+                // The history can name trains the current timetable no longer has after an update.
+                TextView gone = Ui.text(a, "القطارات اللي في السجل مش موجودة في الجدول الحالي. افتح تبويب القطارات واختار قطار تاني.", 12, Ui.MUTED, false);
+                gone.setPadding(Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6), 0);
+                col.addView(gone);
+                return;
+            }
+            col.addView(Ui.tableHeader(a));
+            col.addView(rows);
         }
-        final Map<String, String> names = store.stationLabels(ids);
-        for (TrainRepo.TrainInfo t : shown) {
-            col.addView(Ui.trainRow(a, t, name(names, t.fromId), name(names, t.toId), t.dep, t.arr,
-                    v -> showTrain(a, store, t, names)));
-        }
-        return sc;
     }
 
     // ---------------- stations ----------------
 
-    public static class StationsTab {
+    public static class StationsTab implements Screen {
         private final Activity a;
         private final Store store;
-        private final TrainRepo repo;
         private String fromId, toId, typeKey;
         private final LinearLayout col;
         private final LinearLayout chips;
         private final LinearLayout list;
         private final TextView line;
         private final Button fromBtn, toBtn;
+        private final View root;
 
-        public StationsTab(Activity a, Store store, TrainRepo repo) {
+        public StationsTab(Activity a, Store store) {
             this.a = a;
             this.store = store;
-            this.repo = repo;
             ScrollView sc = new ScrollView(a);
             col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -155,6 +190,7 @@ public class Tabs {
                 String t = fromId;
                 fromId = toId;
                 toId = t;
+                typeKey = null;
                 render();
             });
             col.addView(swapRow);
@@ -177,9 +213,11 @@ public class Tabs {
             render();
         }
 
-        private final View root;
-
         public View view() { return root; }
+
+        public void refresh() { render(); }
+
+        private TrainRepo repo() { return TrainRepo.get(store); }
 
         private Button stationButton(String text) {
             Button b = new Button(a);
@@ -198,9 +236,8 @@ public class Tabs {
         }
 
         private String labelOf(String id) {
-            Map<String, String> m = store.stationLabels(java.util.Collections.singletonList(id));
-            String n = m.get(id);
-            return n == null ? id : n;
+            if (id == null) return "";
+            return repo().label(id);
         }
 
         private void pick(final boolean isFrom) {
@@ -257,6 +294,11 @@ public class Tabs {
                 line.setText("اختار محطة القيام عشان تشوف القطارات اللي بتقوم منها.");
                 return;
             }
+            if (toId != null && toId.equals(fromId)) {
+                line.setText("المحطتان متطابقتان — اختار محطة وصول مختلفة.");
+                return;
+            }
+            final TrainRepo repo = repo();
             List<TrainRepo.TrainInfo> base = toId == null ? repo.departing(fromId) : repo.between(fromId, toId);
             Map<String, Integer> counts = repo.typeCounts(base);
             if (counts.size() > 1) {
@@ -272,25 +314,23 @@ public class Tabs {
             String stName = labelOf(fromId);
             line.setText(stName + ": " + shown.size() + " قطار يومي");
             if (shown.isEmpty()) {
-                TextView empty = Ui.text(a, "مفيش قطارات من المحطة دي للاتجاه ده في الجدول اللي عندنا.", 12, Ui.MUTED, false);
+                // A station with no departures can still be the end of a run. Say which it is
+                // instead of a bare zero that would read like "nothing happens here".
+                int calls = repo.callingCount(fromId);
+                String msg = (toId == null && calls > 0)
+                        ? "مفيش قطارات بتقوم من المحطة دي، لكن فيه " + calls + " قطار بيوصلها وينتهي فيها في الجدول اللي عندنا."
+                        : "مفيش قطارات من المحطة دي للاتجاه ده في الجدول اللي عندنا.";
+                TextView empty = Ui.text(a, msg, 12, Ui.MUTED, false);
                 empty.setPadding(Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6), 0);
                 list.addView(empty);
                 return;
             }
-            List<String> ids = new ArrayList<>();
-            for (TrainRepo.TrainInfo t : shown) {
-                ids.add(t.fromId);
-                ids.add(t.toId);
-            }
-            final Map<String, String> names = store.stationLabels(ids);
-            final List<TrainRepo.TrainInfo> page = shown;
-            fill(page);
+            fill(shown);
         }
 
         private void fill(final List<TrainRepo.TrainInfo> shown) {
-            list.removeAllViews();
+            final TrainRepo repo = repo();
             final int[] shownCount = {0};
-            final Map<String, String> names = store.stationLabels(idsOf(shown));
             final Runnable[] more = new Runnable[1];
             more[0] = () -> {
                 int end = Math.min(shown.size(), shownCount[0] + PAGE);
@@ -298,9 +338,9 @@ public class Tabs {
                     final TrainRepo.TrainInfo t = shown.get(i);
                     int dep = repo.depAt(t, fromId) >= 0 ? repo.depAt(t, fromId) : t.dep;
                     int arr = toId != null && repo.arrAt(t, toId) >= 0 ? repo.arrAt(t, toId) : t.arr;
-                    String toName = toId != null ? name(names, toId) : name(names, t.toId);
-                    list.addView(Ui.trainRow(a, t, name(names, fromId), toName, dep, arr,
-                            v -> showTrain(a, store, t, names)));
+                    String toName = toId != null ? repo.label(toId) : repo.label(t.toId);
+                    list.addView(Ui.trainRow(a, t, repo.label(fromId), toName, dep, arr,
+                            v -> TrainActivity.open(a, t.name)));
                 }
                 shownCount[0] = end;
                 if (end < shown.size()) {
@@ -322,10 +362,9 @@ public class Tabs {
 
     // ---------------- trains ----------------
 
-    public static class TrainsTab {
+    public static class TrainsTab implements Screen {
         private final Activity a;
         private final Store store;
-        private final TrainRepo repo;
         private String typeKey;
         private String query = "";
         private final LinearLayout chips;
@@ -333,10 +372,9 @@ public class Tabs {
         private final EditText search;
         private final View root;
 
-        public TrainsTab(Activity a, Store store, TrainRepo repo) {
+        public TrainsTab(Activity a, Store store) {
             this.a = a;
             this.store = store;
-            this.repo = repo;
             ScrollView sc = new ScrollView(a);
             LinearLayout col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -351,10 +389,12 @@ public class Tabs {
             searchBox.setPadding(Ui.dp(a, 12), Ui.dp(a, 2), Ui.dp(a, 12), Ui.dp(a, 2));
             search = new EditText(a);
             search.setTextSize(14);
-            search.setHint("ابحث في " + repo.count() + " رحلة");
+            search.setHint("ابحث في " + TrainRepo.get(store).count() + " رحلة");
             search.setBackgroundColor(Color.TRANSPARENT);
             searchBox.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView mag = Ui.text(a, "🔍", 15, Ui.ACCENT, false);
+            final TextView mag = Ui.text(a, "🔍", 15, Ui.ACCENT, false);
+            mag.setPadding(Ui.dp(a, 6), 0, 0, 0);
+            mag.setOnClickListener(v -> search.requestFocus());
             searchBox.addView(mag);
             col.addView(searchBox);
 
@@ -381,7 +421,10 @@ public class Tabs {
 
         public View view() { return root; }
 
+        public void refresh() { render(); }
+
         private void render() {
+            final TrainRepo repo = TrainRepo.get(store);
             List<TrainRepo.TrainInfo> base = repo.all();
             Map<String, Integer> counts = repo.typeCounts(base);
             chips.removeAllViews();
@@ -396,19 +439,20 @@ public class Tabs {
             search.setHint("ابحث في " + shown.size() + " رحلة");
             list.removeAllViews();
             if (shown.isEmpty()) {
-                TextView empty = Ui.text(a, "مفيش رحلة مطابقة. جرّب كلمة تانية أو شيل الفلتر.", 12, Ui.MUTED, false);
+                TextView empty = Ui.text(a, query.isEmpty()
+                        ? "مفيش رحلة مطابقة للفلتر. شيل الفلتر وجرّب تاني."
+                        : "مفيش رحلة بالرقم أو المحطة دي. جرّب رقم قطار أو اسم محطة تانية.", 12, Ui.MUTED, false);
                 empty.setPadding(Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6), 0);
                 list.addView(empty);
                 return;
             }
-            final Map<String, String> names = store.stationLabels(idsOf(shown));
             final int[] shownCount = {0};
             final Runnable[] more = new Runnable[1];
             more[0] = () -> {
                 int end = Math.min(shown.size(), shownCount[0] + PAGE);
                 for (int i = shownCount[0]; i < end; i++) {
                     final TrainRepo.TrainInfo t = shown.get(i);
-                    list.addView(trainCard(t, names, v -> showTrain(a, store, t, names)));
+                    list.addView(trainCard(repo, t, v -> TrainActivity.open(a, t.name)));
                 }
                 shownCount[0] = end;
                 if (end < shown.size()) {
@@ -427,7 +471,7 @@ public class Tabs {
             more[0].run();
         }
 
-        private View trainCard(final TrainRepo.TrainInfo t, Map<String, String> names, View.OnClickListener click) {
+        private View trainCard(TrainRepo repo, final TrainRepo.TrainInfo t, View.OnClickListener click) {
             LinearLayout row = new LinearLayout(a);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -446,7 +490,7 @@ public class Tabs {
             LinearLayout mid = new LinearLayout(a);
             mid.setOrientation(LinearLayout.VERTICAL);
             mid.setPadding(Ui.dp(a, 10), 0, 0, 0);
-            TextView route = Ui.text(a, name(names, t.fromId) + " ، " + name(names, t.toId), 13, Ui.INK, true);
+            TextView route = Ui.text(a, repo.label(t.fromId) + " ، " + repo.label(t.toId), 13, Ui.INK, true);
             TextView times = Ui.text(a, TrainRepo.hm(t.dep) + "  ←  " + TrainRepo.hm(t.arr) + "   ·   " + t.stops + " محطة",
                     11, Ui.MUTED, false);
             times.setPadding(0, Ui.dp(a, 4), 0, 0);
@@ -466,36 +510,53 @@ public class Tabs {
 
     // ---------------- menu ----------------
 
-    public static View menu(final Activity a, final Store store, final Nav nav) {
-        ScrollView sc = new ScrollView(a);
-        LinearLayout col = new LinearLayout(a);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 24));
-        sc.addView(col);
+    public static class MenuTab implements Screen {
+        private final Activity a;
+        private final Store store;
+        private final Nav nav;
+        private final ScrollView root;
+        private final LinearLayout col;
 
-        col.addView(menuRow(a, "⚙", "الإعدادات وتحديث البيانات", "تحديث قاعدة البيانات وإظهار آخر تحديث", v -> nav.openSettings()));
-        col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a)
-                .setTitle("عن التطبيق")
-                .setMessage("قطر مصر — الإصدار 1.0\n\nالمواعيد من جدول قطارات سكك حديد مصر المحفوظ داخل التطبيق. "
-                        + "الأسعار بتظهر فقط لما نظام الحجز يرجّعها، وغير كده بنقول إنها غير متاحة.\n\n"
-                        + "الجدول اللي عندنا فيه " + TrainRepo.get(store).count() + " قطار و"
-                        + store.countStations() + " محطة.")
-                .setPositiveButton("تم", null)
-                .show()));
-        col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new AlertDialog.Builder(a)
-                .setTitle("مسح آخر ما شاهدته")
-                .setMessage("هيتشال السجل من التطبيق.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("امسح", (d, w) -> {
-                    store.clearViewed();
-                    nav.refreshTabs();
-                })
-                .show()));
+        public MenuTab(Activity a, Store store, Nav nav) {
+            this.a = a;
+            this.store = store;
+            this.nav = nav;
+            root = new ScrollView(a);
+            col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 24));
+            root.addView(col);
+            refresh();
+        }
 
-        TextView note = Ui.text(a, "الإصدار 1.0", 11, 0xFF888888, false);
-        note.setPadding(Ui.dp(a, 6), Ui.dp(a, 20), Ui.dp(a, 6), 0);
-        col.addView(note);
-        return sc;
+        public View view() { return root; }
+
+        public void refresh() {
+            col.removeAllViews();
+            col.addView(menuRow(a, "⚙", "الإعدادات وتحديث البيانات", "تحديث قاعدة البيانات وإظهار آخر تحديث", v -> nav.openSettings()));
+            col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a)
+                    .setTitle("عن التطبيق")
+                    .setMessage("قطر مصر — الإصدار " + MainActivity.VERSION_NAME + "\n\n"
+                            + "المواعيد من جدول قطارات سكك حديد مصر المحفوظ داخل التطبيق. "
+                            + "الأسعار بتظهر فقط لما نظام الحجز يرجّعها، وغير كده بنقول إنها غير متاحة.\n\n"
+                            + "الجدول اللي عندنا فيه " + TrainRepo.get(store).count() + " قطار و"
+                            + store.countStations() + " محطة.")
+                    .setPositiveButton("تم", null)
+                    .show()));
+            col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new AlertDialog.Builder(a)
+                    .setTitle("مسح آخر ما شاهدته")
+                    .setMessage("هيتشال السجل من التطبيق.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("امسح", (d, w) -> {
+                        store.clearViewed();
+                        nav.refreshTabs();
+                    })
+                    .show()));
+
+            TextView note = Ui.text(a, "الإصدار " + MainActivity.VERSION_NAME, 11, 0xFF888888, false);
+            note.setPadding(Ui.dp(a, 6), Ui.dp(a, 20), Ui.dp(a, 6), 0);
+            col.addView(note);
+        }
     }
 
     private static View menuRow(Activity a, String glyph, String title, String sub, View.OnClickListener click) {
@@ -523,47 +584,5 @@ public class Tabs {
 
         row.setOnClickListener(click);
         return row;
-    }
-
-    // ---------------- shared ----------------
-
-    public static void showTrain(final Activity a, final Store store, final TrainRepo.TrainInfo t,
-                                 final Map<String, String> names) {
-        try {
-            store.touchViewed(t.name);
-        } catch (Throwable ignored) {
-        }
-        final StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < t.stopIds.size(); i++) {
-            String nm = names.get(t.stopIds.get(i));
-            sb.append(pad(TrainRepo.hm(t.stopArr.get(i)))).append("  وصول   ")
-              .append(pad(TrainRepo.hm(t.stopDep.get(i)))).append("  قيام   ")
-              .append(nm == null ? t.stopIds.get(i) : nm).append("\n");
-        }
-        new AlertDialog.Builder(a)
-                .setTitle("قطار " + t.name + " · " + t.stops + " محطة")
-                .setMessage(sb.toString())
-                .setPositiveButton("تم", null)
-                .show();
-    }
-
-    private static String pad(String s) {
-        StringBuilder b = new StringBuilder(s);
-        while (b.length() < 14) b.append(' ');
-        return b.toString();
-    }
-
-    private static String name(Map<String, String> names, String id) {
-        String n = names.get(id);
-        return n == null ? id : n;
-    }
-
-    private static List<String> idsOf(List<TrainRepo.TrainInfo> list) {
-        List<String> ids = new ArrayList<>();
-        for (TrainRepo.TrainInfo t : list) {
-            ids.add(t.fromId);
-            ids.add(t.toId);
-        }
-        return ids;
     }
 }

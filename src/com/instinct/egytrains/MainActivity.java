@@ -54,9 +54,11 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
+    public static final String VERSION_NAME = "1.1";
+
     private FrameLayout contentBox;
     private LinearLayout navBar;
-    private final View[] tabs = new View[4];
+    private final Tabs.Screen[] screens = new Tabs.Screen[4];
     private final LinearLayout[] navItems = new LinearLayout[4];
     private int active = -1;
 
@@ -100,11 +102,31 @@ public class MainActivity extends Activity implements Tabs.Nav {
     protected void onResume() {
         super.onResume();
         if (contentBox == null) return;
-        TrainRepo.invalidate();
-        tabs[0] = tabs[1] = tabs[2] = null;
-        int a = active < 0 ? 0 : active;
-        active = -1;
-        setTab(a);
+        // The timetable can have been refreshed while we were away, and opening a train changes
+        // the recently-viewed list. Rebuild the index off the UI thread, then rebuild the open tab
+        // in place so the chosen stations, the class filter and the search text survive.
+        final int a = active < 0 ? 0 : active;
+        exec.submit(() -> {
+            TrainRepo.invalidate();
+            try {
+                TrainRepo.get(store);
+            } catch (Throwable ignored) {
+            }
+            ui.post(() -> {
+                if (screens[a] != null) screens[a].refresh();
+                else setTab(a);
+            });
+        });
+    }
+
+    /** Builds the timetable index in the background so the first tab opens without waiting. */
+    private void warmIndex() {
+        exec.submit(() -> {
+            try {
+                TrainRepo.get(store);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private void showShell() {
@@ -128,6 +150,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         buildNav();
+        warmIndex();
         setTab(0);
     }
 
@@ -206,14 +229,10 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private void setTab(int i) {
         if (i == active) return;
         active = i;
-        if (tabs[i] == null) {
-            if (i == 0) tabs[0] = Tabs.home(this, store, TrainRepo.get(store), this);
-            else if (i == 1) tabs[1] = new Tabs.StationsTab(this, store, TrainRepo.get(store)).view();
-            else if (i == 2) tabs[2] = new Tabs.TrainsTab(this, store, TrainRepo.get(store)).view();
-            else tabs[3] = Tabs.menu(this, store, this);
-        }
+        if (screens[i] == null) screens[i] = buildScreen(i);
+        else screens[i].refresh();
         contentBox.removeAllViews();
-        contentBox.addView(tabs[i], new FrameLayout.LayoutParams(-1, -1));
+        contentBox.addView(screens[i].view(), new FrameLayout.LayoutParams(-1, -1));
         for (int k = 0; k < 4; k++) styleNav(k, k == i);
     }
 
@@ -225,11 +244,17 @@ public class MainActivity extends Activity implements Tabs.Nav {
         startActivity(new Intent(this, SettingsActivity.class));
     }
 
+    private Tabs.Screen buildScreen(int i) {
+        if (i == 0) return new Tabs.HomeTab(this, store, this);
+        if (i == 1) return new Tabs.StationsTab(this, store);
+        if (i == 2) return new Tabs.TrainsTab(this, store);
+        return new Tabs.MenuTab(this, store, this);
+    }
+
     @Override public void refreshTabs() {
-        tabs[0] = null;
-        int a = active;
-        active = -1;
-        setTab(a < 0 ? 0 : a);
+        for (Tabs.Screen s : screens) {
+            if (s != null) s.refresh();
+        }
     }
 
     private void ensureUpgradeData() {
@@ -455,6 +480,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
                 }
                 progressBar.setProgress(100);
                 showShell();
+                warmIndex();
                 exec.submit(MainActivity.this::autoRefreshOnce);
             });
         });
