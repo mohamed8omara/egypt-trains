@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -46,20 +47,22 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.GZIPInputStream;
 
-public class MainActivity extends Activity {
+/** App shell: the four tabs, the header, and the one-time first-run import. */
+public class MainActivity extends Activity implements Tabs.Nav {
 
     private Store store;
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private Store.Station from, to;
-    private Calendar date = Calendar.getInstance();
+    private FrameLayout contentBox;
+    private LinearLayout navBar;
+    private final View[] tabs = new View[4];
+    private final LinearLayout[] navItems = new LinearLayout[4];
+    private int active = -1;
 
-    private TextView status, progressLabel;
-    private LinearLayout results, content, progressBox;
+    private TextView progressLabel;
+    private LinearLayout progressBox;
     private ProgressBar progressBar;
-    private Button btnFrom, btnTo, btnDate, btnSearch;
-    private LinearLayout recentBox;
 
     private static final int ACCENT = 0xFF087E8B;
     private static final int NAVY = 0xFF102A43;
@@ -67,7 +70,10 @@ public class MainActivity extends Activity {
     private static final int MUTED = 0xFF627D98;
     private static final int CANVAS = 0xFFF3F7FA;
     private static final int BORDER = 0xFFE1EAF0;
+
     private static final String SNAPSHOT_TT_DATE = "2026-12-09";
+    private static final String[] NAV_LABELS = {"المنزل", "المحطات", "القطارات", "القائمة"};
+    private static final String[] NAV_GLYPHS = {"🏠", "🚉", "🚆", "☰"};
 
     @Override
     protected void onCreate(Bundle b) {
@@ -78,72 +84,154 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
-
-        FrameLayout root = new FrameLayout(this);
-        content = buildContent();
-        progressBox = buildProgress();
-        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(progressBox, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
-
         if (store.countStations() == 0) {
-            content.setVisibility(View.GONE);
-            progressBox.setVisibility(View.VISIBLE);
+            FrameLayout root = new FrameLayout(this);
+            progressBox = buildProgress();
+            root.addView(progressBox, new FrameLayout.LayoutParams(-1, -1));
+            setContentView(root);
             startImport();
         } else {
-            progressBox.setVisibility(View.GONE);
-            content.setVisibility(View.VISIBLE);
+            showShell();
             ensureUpgradeData();
         }
     }
 
-    // ---------------- first run ----------------
-
-    private void startImport() {
-        exec.submit(() -> {
-            boolean ok = false;
-            try {
-                importStations();
-                importPairs();
-                importTimetable();
-                store.setMeta("v", "1");
-                store.setMeta("imported", "1");
-                ok = true;
-            } catch (Throwable t) {
-                ok = false;
-            }
-            if (!ok) {
-                try {
-                    ui.post(() -> progressLabel.setText("تحميل قائمة المحطات من الإنترنت…"));
-                    List<Store.Station> ss = Net.fsStations(MainActivity.this);
-                    if (!ss.isEmpty()) {
-                        store.putStations(ss);
-                        store.setMeta("imported", "partial");
-                        ok = true;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            final boolean done = ok;
-            ui.post(() -> {
-                if (!done) {
-                    progressLabel.setText("تعذر تجهيز البيانات. اضغط هنا لإعادة المحاولة بعد التأكد من الاتصال.");
-                    progressLabel.setOnClickListener(v -> startImport());
-                    return;
-                }
-                progressBar.setProgress(100);
-                progressBox.setVisibility(View.GONE);
-                content.setVisibility(View.VISIBLE);
-                exec.submit(MainActivity.this::autoRefreshOnce);
-            });
-        });
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (contentBox == null) return;
+        TrainRepo.invalidate();
+        tabs[0] = tabs[1] = tabs[2] = null;
+        int a = active < 0 ? 0 : active;
+        active = -1;
+        setTab(a);
     }
 
-    /**
-     * Runs on every launch for an install that already has stations. Pulls in anything a
-     * previous version did not have (the timetable, the pairs snapshot) without touching
-     * data that is already there.
-     */
+    private void showShell() {
+        FrameLayout root = new FrameLayout(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(CANVAS);
+        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        col.addView(header());
+
+        contentBox = new FrameLayout(this);
+        col.addView(contentBox, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        navBar = new LinearLayout(this);
+        navBar.setOrientation(LinearLayout.HORIZONTAL);
+        navBar.setBackgroundColor(Color.WHITE);
+        navBar.setPadding(0, dp(4), 0, dp(6));
+        col.addView(navBar, new LinearLayout.LayoutParams(-1, -2));
+
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        buildNav();
+        setTab(0);
+    }
+
+    private View header() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(rounded(NAVY, 0, 22));
+        card.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(16), dp(14), dp(16), dp(6));
+        card.setLayoutParams(lp);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText("قطار مصر 🚆");
+        t.setTextSize(20);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.WHITE);
+        TextView s = new TextView(this);
+        s.setText("المواعيد اليومية");
+        s.setTextSize(12);
+        s.setTextColor(0xFFD7E6EF);
+        s.setPadding(0, dp(3), 0, 0);
+        texts.addView(t);
+        texts.addView(s);
+        card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView gear = new TextView(this);
+        gear.setText("⚙");
+        gear.setTextSize(19);
+        gear.setTextColor(0xFF9FE7E8);
+        gear.setPadding(dp(12), dp(4), dp(4), dp(4));
+        gear.setOnClickListener(v -> openSettings());
+        card.addView(gear);
+        return card;
+    }
+
+    private void buildNav() {
+        navBar.removeAllViews();
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, dp(6), 0, dp(4));
+            TextView glyph = new TextView(this);
+            glyph.setText(NAV_GLYPHS[i]);
+            glyph.setTextSize(17);
+            glyph.setGravity(Gravity.CENTER);
+            TextView label = new TextView(this);
+            label.setText(NAV_LABELS[i]);
+            label.setTextSize(11);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(3), 0, 0);
+            item.addView(glyph);
+            item.addView(label);
+            item.setOnClickListener(v -> setTab(idx));
+            navBar.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+            navItems[i] = item;
+        }
+    }
+
+    private void styleNav(int index, boolean on) {
+        LinearLayout item = navItems[index];
+        if (item == null) return;
+        TextView glyph = (TextView) item.getChildAt(0);
+        TextView label = (TextView) item.getChildAt(1);
+        glyph.setTextColor(on ? ACCENT : MUTED);
+        label.setTextColor(on ? ACCENT : MUTED);
+        label.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        item.setBackgroundColor(on ? 0xFFEAF5F7 : Color.TRANSPARENT);
+    }
+
+    private void setTab(int i) {
+        if (i == active) return;
+        active = i;
+        if (tabs[i] == null) {
+            if (i == 0) tabs[0] = Tabs.home(this, store, TrainRepo.get(store), this);
+            else if (i == 1) tabs[1] = new Tabs.StationsTab(this, store, TrainRepo.get(store)).view();
+            else if (i == 2) tabs[2] = new Tabs.TrainsTab(this, store, TrainRepo.get(store)).view();
+            else tabs[3] = Tabs.menu(this, store, this);
+        }
+        contentBox.removeAllViews();
+        contentBox.addView(tabs[i], new FrameLayout.LayoutParams(-1, -1));
+        for (int k = 0; k < 4; k++) styleNav(k, k == i);
+    }
+
+    @Override public void openSearch() {
+        startActivity(new Intent(this, SearchActivity.class));
+    }
+
+    @Override public void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    @Override public void refreshTabs() {
+        tabs[0] = null;
+        int a = active;
+        active = -1;
+        setTab(a < 0 ? 0 : a);
+    }
+
     private void ensureUpgradeData() {
         boolean tt = true, pr = true;
         try {
@@ -184,10 +272,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    /**
-     * The one automatic refresh an install ever gets. The marker is claimed before the work starts,
-     * so a crash or a lost connection cannot make it run a second time.
-     */
     private void autoRefreshOnce() {
         try {
             if ("1".equals(store.getMeta("auto_refresh"))) return;
@@ -297,23 +381,6 @@ public class MainActivity extends Activity {
         store.setMeta("tt_date", SNAPSHOT_TT_DATE);
     }
 
-    static class CountingStream extends FilterInputStream {
-        long count = 0;
-        CountingStream(InputStream in) { super(in); }
-        @Override public int read() throws java.io.IOException {
-            int b = super.read();
-            if (b >= 0) count++;
-            return b;
-        }
-        @Override public int read(byte[] buf, int off, int len) throws java.io.IOException {
-            int n = super.read(buf, off, len);
-            if (n > 0) count += n;
-            return n;
-        }
-    }
-
-    // ---------------- ui ----------------
-
     private LinearLayout buildProgress() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -340,502 +407,61 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private LinearLayout buildContent() {
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(CANVAS);
-        outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(20), dp(16), dp(24));
-        scroll.addView(col);
-
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(20), dp(20), dp(20), dp(20));
-        hero.setBackground(rounded(NAVY, 0, 22));
-        LinearLayout heroTop = new LinearLayout(this);
-        heroTop.setOrientation(LinearLayout.HORIZONTAL);
-        heroTop.setGravity(Gravity.END);
-        TextView settings = new TextView(this);
-        settings.setText("⚙  الإعدادات");
-        settings.setTextSize(12);
-        settings.setTextColor(0xFF9FE7E8);
-        settings.setTypeface(Typeface.DEFAULT_BOLD);
-        settings.setPadding(dp(8), dp(2), dp(8), dp(6));
-        settings.setOnClickListener(v -> startActivity(new android.content.Intent(this, SettingsActivity.class)));
-        heroTop.addView(settings);
-        hero.addView(heroTop);
-
-        TextView eyebrow = new TextView(this);
-        eyebrow.setText("دليلك الذكي للسفر بالقطار");
-        eyebrow.setTextSize(12);
-        eyebrow.setTextColor(0xFF9FE7E8);
-        TextView title = new TextView(this);
-        title.setText("قطر مصر  🚆");
-        title.setTextSize(27);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(Color.WHITE);
-        title.setPadding(0, dp(5), 0, dp(3));
-        TextView sub = new TextView(this);
-        sub.setText("ابحث عن رحلتك، وقارن المواعيد والأسعار بسهولة");
-        sub.setTextSize(13);
-        sub.setTextColor(0xFFD7E6EF);
-        hero.addView(eyebrow);
-        hero.addView(title);
-        hero.addView(sub);
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
-        heroLp.bottomMargin = dp(18);
-        col.addView(hero, heroLp);
-
-        TextView searchHeading = sectionTitle("احجز خط سير رحلتك");
-        col.addView(searchHeading);
-        btnFrom = picker("من أين هتبدأ؟ اختر محطة القيام");
-        btnTo = picker("رايح فين؟ اختر محطة الوصول");
-        btnFrom.setOnClickListener(v -> chooseStation(true));
-        btnTo.setOnClickListener(v -> chooseStation(false));
-        col.addView(btnFrom);
-        col.addView(btnTo);
-
-        Button btnSwap = new Button(this);
-        btnSwap.setText("⇅  تبديل المحطتين");
-        btnSwap.setAllCaps(false);
-        btnSwap.setTextSize(12);
-        btnSwap.setTextColor(ACCENT);
-        btnSwap.setBackgroundColor(Color.TRANSPARENT);
-        btnSwap.setOnClickListener(v -> {
-            Store.Station tmp = from;
-            from = to;
-            to = tmp;
-            btnFrom.setText(from == null ? "من: اختر محطة القيام" : "من: " + from.label());
-            btnTo.setText(to == null ? "إلى: اختر محطة الوصول" : "إلى: " + to.label());
-        });
-        col.addView(btnSwap);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        btnDate = picker("📅  " + new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(date.getTime()));
-        btnDate.setOnClickListener(v -> pickDate());
-        btnSearch = new Button(this);
-        btnSearch.setText("ابحث عن القطارات  ↗");
-        btnSearch.setTextColor(Color.WHITE);
-        btnSearch.setTypeface(Typeface.DEFAULT_BOLD);
-        btnSearch.setBackground(rounded(ACCENT, 0, 14));
-        btnSearch.setOnClickListener(v -> search());
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, -2, 1f);
-        lp1.setMargins(0, dp(8), dp(6), 0);
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        lp2.setMargins(dp(6), dp(8), 0, 0);
-        row.addView(btnDate, lp1);
-        row.addView(btnSearch, lp2);
-        col.addView(row);
-
-        TextView recentTitle = sectionTitle("عمليات البحث الأخيرة");
-        recentTitle.setPadding(0, dp(16), 0, dp(4));
-        col.addView(recentTitle);
-        recentBox = new LinearLayout(this);
-        recentBox.setOrientation(LinearLayout.VERTICAL);
-        col.addView(recentBox);
-        loadRecentRoutes();
-
-        status = new TextView(this);
-        status.setTextSize(13);
-        status.setTextColor(INK);
-        status.setPadding(0, dp(14), 0, dp(6));
-        col.addView(status);
-
-        results = new LinearLayout(this);
-        results.setOrientation(LinearLayout.VERTICAL);
-        col.addView(results);
-
-        TextView note = new TextView(this);
-        note.setText("الإصدار 0.9  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
-        note.setTextSize(11);
-        note.setTextColor(0xFF888888);
-        note.setPadding(0, dp(12), 0, 0);
-        col.addView(note);
-
-        outer.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
-        return outer;
-    }
-
-    private Button picker(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTextColor(INK);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        b.setPadding(dp(16), dp(8), dp(16), dp(8));
-        b.setBackground(rounded(Color.WHITE, BORDER, 14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(10), 0, 0);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private void chooseStation(final boolean isFrom) {
-        if (store.countStations() == 0) {
-            Toast.makeText(this, "لم تُجهَّز المحطات بعد", Toast.LENGTH_SHORT).show();
-            return;
+    static class CountingStream extends FilterInputStream {
+        long count = 0;
+        CountingStream(InputStream in) { super(in); }
+        @Override public int read() throws java.io.IOException {
+            int b = super.read();
+            if (b >= 0) count++;
+            return b;
         }
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(12), dp(12), 0);
-        final EditText q = new EditText(this);
-        q.setHint("اكتب اسم المحطة بالعربي أو الإنجليزي");
-        q.setSingleLine(true);
-        box.addView(q);
-        final ListView lv = new ListView(this);
-        final List<Store.Station> data = new ArrayList<>(store.stations(""));
-        final StationAdapter ad = new StationAdapter(data);
-        lv.setAdapter(ad);
-        box.addView(lv, new LinearLayout.LayoutParams(-1, dp(380)));
-
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("اختر المحطة").setView(box).setNegativeButton("إلغاء", null).create();
-        q.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            public void afterTextChanged(Editable s) {
-                data.clear();
-                data.addAll(store.stations(s.toString()));
-                ad.notifyDataSetChanged();
+        @Override public int read(byte[] buf, int off, int len) throws java.io.IOException {
+            int n = super.read(buf, off, len);
+            if (n > 0) count += n;
+            return n;
+        }
+    }
+    private void startImport() {
+        exec.submit(() -> {
+            boolean ok = false;
+            try {
+                importStations();
+                importPairs();
+                importTimetable();
+                store.setMeta("v", "1");
+                store.setMeta("imported", "1");
+                ok = true;
+            } catch (Throwable t) {
+                ok = false;
             }
+            if (!ok) {
+                try {
+                    ui.post(() -> progressLabel.setText("تحميل قائمة المحطات من الإنترنت…"));
+                    List<Store.Station> ss = Net.fsStations(MainActivity.this);
+                    if (!ss.isEmpty()) {
+                        store.putStations(ss);
+                        store.setMeta("imported", "partial");
+                        ok = true;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            final boolean done = ok;
+            ui.post(() -> {
+                if (!done) {
+                    progressLabel.setText("تعذر تجهيز البيانات. اضغط هنا لإعادة المحاولة بعد التأكد من الاتصال.");
+                    progressLabel.setOnClickListener(v -> startImport());
+                    return;
+                }
+                progressBar.setProgress(100);
+                showShell();
+                exec.submit(MainActivity.this::autoRefreshOnce);
+            });
         });
-        lv.setOnItemClickListener((parent, view, pos, id) -> {
-            Store.Station s = data.get(pos);
-            if (isFrom) { from = s; btnFrom.setText("من: " + s.label()); }
-            else { to = s; btnTo.setText("إلى: " + s.label()); }
-            dlg.dismiss();
-        });
-        dlg.show();
-    }
-
-    private class StationAdapter extends BaseAdapter {
-        private final List<Store.Station> items;
-        StationAdapter(List<Store.Station> items) { this.items = items; }
-        public int getCount() { return items.size(); }
-        public Object getItem(int i) { return items.get(i); }
-        public long getItemId(int i) { return i; }
-        public View getView(int i, View v, ViewGroup parent) {
-            TextView t = new TextView(MainActivity.this);
-            t.setPadding(dp(8), dp(12), dp(8), dp(12));
-            t.setTextSize(15);
-            Store.Station s = items.get(i);
-            t.setText(s.ar + "  ·  " + s.en);
-            return t;
-        }
-    }
-
-    private void pickDate() {
-        DatePickerDialog dialog = new DatePickerDialog(this, (DatePicker v, int y, int m, int d) -> {
-            date.set(y, m, d, 0, 0, 0);
-            btnDate.setText("📅  " + new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(date.getTime()));
-            btnDate.setTag("picked");
-        }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH));
-        Calendar min = Calendar.getInstance();
-        min.set(Calendar.HOUR_OF_DAY, 0);
-        min.set(Calendar.MINUTE, 0);
-        min.set(Calendar.SECOND, 0);
-        min.set(Calendar.MILLISECOND, 0);
-        dialog.getDatePicker().setMinDate(min.getTimeInMillis());
-        dialog.show();
     }
 
     private String dateStr() {
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date.getTime());
-    }
-
-    // ---------------- search ----------------
-
-    private void search() {
-        if (from == null || to == null) {
-            Toast.makeText(this, "اختر محطة القيام والوصول", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (from.id.equals(to.id)) {
-            Toast.makeText(this, "المحطتان متطابقتان", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final String f = from.id, t = to.id, ds = dateStr();
-        store.touchRecent(f, t);
-        loadRecentRoutes();
-        status.setText("جارٍ البحث عن أفضل الرحلات…");
-        results.removeAllViews();
-        btnSearch.setEnabled(false);
-        btnSearch.setAlpha(0.7f);
-
-        exec.submit(() -> {
-          try {
-            Store.Pair cached = store.getPair(f, t);
-            List<Model.Train> local = cached == null ? null : Model.parsePayload(cached.payload);
-            if (local != null) {
-                final List<Model.Train> cl = local;
-                final Store.Pair cp = cached;
-                ui.post(() -> render(cl, cp.fetched == 0 ? "جدول محفوظ دون تحديث مباشر" : "بيانات محفوظة · آخر تحديث " + ago(cp.fetched)));
-            }
-            if (local == null) {
-                String remote = Net.fsGetPair(MainActivity.this, f, t);
-                if (remote != null) {
-                    store.putPair(f, t, remote, "firestore");
-                    final List<Model.Train> rl = Model.parsePayload(remote);
-                    ui.post(() -> render(rl, "من قاعدة البيانات المشتركة"));
-                    local = rl;
-                }
-            }
-            List<Model.Train> live = Net.enrFetch(f, t, ds);
-            if (live != null && live.isEmpty()) {
-                List<Model.Train> same = sameLine(f, t, ds);
-                if (!same.isEmpty()) {
-                    final List<Model.Train> sl = same;
-                    ui.post(() -> render(sl, "على نفس الخط من جدول القطارات · السعر غير متاح من النظام"));
-                    return;
-                }
-            }
-            if (live != null) {
-                String payload = Model.toPayload(live);
-                Store.Pair before = store.getPair(f, t);
-                boolean changed = before == null || !before.payload.equals(payload);
-                store.putPair(f, t, payload, "live");
-                store.touchRecent(f, t);
-                if (changed) Net.fsPutPair(MainActivity.this, f, t, payload, ds);
-                final List<Model.Train> ll = live;
-                ui.post(() -> render(ll, "مباشر من نظام حجز سكك حديد مصر"));
-            } else if (local == null) {
-                ui.post(() -> status.setText("لا يوجد اتصال ولا بيانات محفوظة لهذا المسار"));
-            }
-          } catch (Throwable error) {
-            ui.post(() -> status.setText("حصلت مشكلة أثناء البحث. حاول مرة أخرى."));
-          } finally {
-            ui.post(() -> { btnSearch.setEnabled(true); btnSearch.setAlpha(1f); });
-          }
-        });
-    }
-
-
-    private void loadRecentRoutes() {
-        if (recentBox == null) return;
-        recentBox.removeAllViews();
-        List<String[]> routes = store.recent(5);
-        if (routes.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("عمليات البحث السابقة هتظهر هنا");
-            empty.setTextSize(12);
-            empty.setTextColor(0xFF888888);
-            recentBox.addView(empty);
-            return;
-        }
-        for (String[] route : routes) {
-            Store.Station a = store.station(route[0]);
-            Store.Station b = store.station(route[1]);
-            if (a == null || b == null) continue;
-            Button item = new Button(this);
-            item.setAllCaps(false);
-            item.setTextSize(13);
-            item.setTextColor(INK);
-            item.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(14), dp(8), dp(14), dp(8));
-            item.setBackground(rounded(Color.WHITE, BORDER, 12));
-            item.setText(a.ar + "   ←   " + b.ar);
-            item.setOnClickListener(v -> {
-                from = a;
-                to = b;
-                btnFrom.setText("من: " + a.label());
-                btnTo.setText("إلى: " + b.label());
-                search();
-            });
-            recentBox.addView(item, new LinearLayout.LayoutParams(-1, -2));
-        }
-    }
-
-    private static String ago(long ts) {
-        long m = (System.currentTimeMillis() - ts) / 60000L;
-        if (m < 1) return "الآن";
-        if (m < 60) return "قبل " + m + " دقيقة";
-        long h = m / 60;
-        if (h < 24) return "قبل " + h + " ساعة";
-        return "قبل " + (h / 24) + " يوم";
-    }
-
-    /** Trains whose route passes through both stations in order, from the daily timetable. */
-    private List<Model.Train> sameLine(String f, String t, String ds) {
-        List<Model.Train> out = new ArrayList<>();
-        try {
-            if (store.countTimetable() == 0) {
-                importTimetable();
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            if (!ds.equals(store.getMeta("tt_date"))) {
-                List<String[]> rows = Net.fetchTimetable(ds);
-                if (rows != null && !rows.isEmpty()) {
-                    store.clearTimetable();
-                    store.putTimetable(rows);
-                    store.setMeta("tt_date", ds);
-                }
-            }
-            for (String[] row : store.timetable()) {
-                try {
-                    org.json.JSONArray pts = new org.json.JSONArray(row[2]);
-                    int i = -1, k = -1;
-                    for (int x = 0; x < pts.length(); x++) {
-                        String id = pts.getJSONArray(x).optString(0, "");
-                        if (i < 0 && id.equals(f)) i = x;
-                        else if (i >= 0 && id.equals(t)) { k = x; break; }
-                    }
-                    if (i >= 0 && k > i) {
-                        Model.Train tr = Model.segment(row[0], row[1], pts, i, k);
-                        if (tr != null) out.add(tr);
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-            java.util.Collections.sort(out, (a, b) -> Model.mins(a.dep) - Model.mins(b.dep));
-        } catch (Throwable ignored) {
-        }
-        return out;
-    }
-
-    private void render(List<Model.Train> trains, String src) {
-        results.removeAllViews();
-        status.setText("✦  " + src + "  ·  " + trains.size() + " قطار متاح");
-        if (trains.isEmpty()) {
-            TextView t = new TextView(this);
-            t.setText("مش لاقيين قطارات مباشرة بين المحطتين في التاريخ ده. جرّب تاريخاً آخر أو راجع المحطات.");
-            t.setPadding(dp(4), dp(20), dp(4), 0);
-            t.setTextSize(15);
-            results.addView(t);
-            return;
-        }
-        for (Model.Train tr : trains) results.addView(card(tr));
-    }
-
-    private View card(final Model.Train tr) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(17), dp(15), dp(17), dp(15));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), BORDER);
-        card.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(10), 0, 0);
-        card.setLayoutParams(lp);
-
-        TextView head = new TextView(this);
-        String type = tr.type == null || tr.type.isEmpty() ? "" : " · " + tr.type;
-        head.setText("قطار " + tr.name + type);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
-        head.setTextSize(16);
-        head.setTextColor(NAVY);
-        card.addView(head);
-
-        TextView times = new TextView(this);
-        times.setText("◷  " + tr.dep + "   ←   " + tr.arr + (tr.nextDay ? "  (اليوم التالي)" : "") + "\n" + Model.dur(tr.durMin) + "   ·   " + tr.km + " كم");
-        times.setTextSize(15);
-        times.setTextColor(ACCENT);
-        times.setPadding(0, dp(8), 0, dp(9));
-        card.addView(times);
-
-        if (tr.classes.isEmpty()) {
-            TextView t = new TextView(this);
-            t.setText("السعر غير متاح من النظام — يُشترى من المحطة");
-            t.setTextSize(13);
-            t.setTextColor(0xFF777777);
-            card.addView(t);
-        }
-        if (tr.minPrice() > 0) {
-            TextView starting = new TextView(this);
-            starting.setText("أقل سعر ظاهر يبدأ من " + Model.money(tr.minPrice()) + " ج.م");
-            starting.setTextSize(13);
-            starting.setTypeface(Typeface.DEFAULT_BOLD);
-            starting.setTextColor(0xFF087E63);
-            starting.setPadding(0, dp(3), 0, dp(5));
-            card.addView(starting);
-        }
-        for (Model.Cls c : tr.classes) {
-            TextView t = new TextView(this);
-            t.setText("•  " + c.ar + " (" + c.name + ")   —   " + Model.money(c.price) + " ج.م");
-            t.setTextSize(14);
-            t.setTextColor(INK);
-            t.setPadding(0, dp(2), 0, dp(2));
-            card.addView(t);
-        }
-
-        TextView hint = new TextView(this);
-        hint.setText("اضغط لعرض محطات التوقف  ·  تفاصيل الرحلة");
-        hint.setTextSize(11);
-        hint.setTextColor(MUTED);
-        hint.setPadding(0, dp(8), 0, 0);
-        card.addView(hint);
-        card.setOnClickListener(v -> showStops(tr));
-        return card;
-    }
-
-    private void showStops(final Model.Train tr) {
-        if (tr.stops.size() < 2) {
-            new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("محطات التوقف غير متاحة")
-                    .setMessage("بيانات محطات هذا القطار غير موجودة في النسخة المحفوظة. اتصل بالإنترنت وابحث عن الرحلة مرة أخرى لتحديث تفاصيل المسار.")
-                    .setPositiveButton("حسناً", null)
-                    .show();
-            return;
-        }
-        exec.submit(() -> {
-            final StringBuilder sb = new StringBuilder();
-            String ptsJson = null;
-            try {
-                ptsJson = store.timetablePoints(tr.name);
-            } catch (Throwable ignored) {
-            }
-            boolean timed = false;
-            if (ptsJson != null) {
-                try {
-                    org.json.JSONArray pts = new org.json.JSONArray(ptsJson);
-                    List<String> ids = new ArrayList<>();
-                    for (int i = 0; i < pts.length(); i++) ids.add(pts.getJSONArray(i).optString(0, ""));
-                    Map<String, String> names = store.stationLabels(ids);
-                    for (int i = 0; i < pts.length(); i++) {
-                        org.json.JSONArray p = pts.getJSONArray(i);
-                        String id = p.optString(0, "");
-                        String nm = names.get(id);
-                        sb.append(p.optString(1)).append("  ").append(p.optString(2)).append("   ")
-                          .append(nm == null ? id : nm).append("\n");
-                    }
-                    timed = sb.length() > 0;
-                } catch (Exception ignored) {
-                }
-            }
-            if (!timed) {
-                Map<String, String> names = store.stationLabels(tr.stops);
-                for (String id : tr.stops) {
-                    String nm = names.get(id);
-                    sb.append(nm == null ? id : nm).append("\n");
-                }
-            }
-            final String body = sb.toString();
-            final boolean withTimes = timed;
-            ui.post(() -> new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("قطار " + tr.name + (withTimes ? " · وصول / قيام / المحطة" : " · " + tr.stops.size() + " محطة"))
-                    .setMessage(body)
-                    .setPositiveButton("تم", null)
-                    .show());
-        });
-    }
-
-    private TextView sectionTitle(String value) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(16);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(NAVY);
-        t.setPadding(0, dp(8), 0, dp(5));
-        return t;
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().getTime());
     }
 
     private GradientDrawable rounded(int color, int stroke, int radius) {

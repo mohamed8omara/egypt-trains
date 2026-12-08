@@ -32,7 +32,7 @@ public class Store extends SQLiteOpenHelper {
         public Pair(String payload, long fetched) { this.payload = payload; this.fetched = fetched; }
     }
 
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     public Store(Context c) {
         super(c, "egytrains.db", null, VERSION);
@@ -67,6 +67,7 @@ public class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE IF NOT EXISTS recent(f TEXT NOT NULL, t TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(f,t))");
         db.execSQL("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)");
         db.execSQL("CREATE TABLE IF NOT EXISTS tt(name TEXT PRIMARY KEY, ty TEXT, pts TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS viewed(name TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_st_ar ON stations(ar)");
     }
 
@@ -91,6 +92,15 @@ public class Store extends SQLiteOpenHelper {
     public int countStations() {
         Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM stations", null);
         try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
+    }
+
+    public List<Station> allStations() {
+        List<Station> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT id,en,ar,st FROM stations ORDER BY st DESC, ar", null);
+        try {
+            while (c.moveToNext()) out.add(new Station(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1));
+        } finally { c.close(); }
+        return out;
     }
 
     public List<Station> stations(String query) {
@@ -209,6 +219,33 @@ public class Store extends SQLiteOpenHelper {
             while (c.moveToNext()) out.add(new String[]{c.getString(0), c.getString(1)});
         } finally { c.close(); }
         return out;
+    }
+
+    public void touchViewed(String name) {
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("name", name);
+            cv.put("ts", System.currentTimeMillis());
+            getWritableDatabase().insertWithOnConflict("viewed", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            getWritableDatabase().execSQL("DELETE FROM viewed WHERE name NOT IN (SELECT name FROM viewed ORDER BY ts DESC LIMIT 40)");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public List<String[]> viewed(int limit) {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT name,ts FROM viewed ORDER BY ts DESC LIMIT " + limit, null);
+        try {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), String.valueOf(c.getLong(1))});
+        } finally { c.close(); }
+        return out;
+    }
+
+    public void clearViewed() {
+        try {
+            getWritableDatabase().delete("viewed", null, null);
+        } catch (Throwable ignored) {
+        }
     }
 
     public String getMeta(String k) {
