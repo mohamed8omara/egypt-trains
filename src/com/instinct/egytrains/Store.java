@@ -32,7 +32,7 @@ public class Store extends SQLiteOpenHelper {
         public Pair(String payload, long fetched) { this.payload = payload; this.fetched = fetched; }
     }
 
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     public Store(Context c) {
         super(c, "egytrains.db", null, VERSION);
@@ -40,16 +40,35 @@ public class Store extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE stations(id TEXT PRIMARY KEY, en TEXT, ar TEXT, st INTEGER NOT NULL DEFAULT 0)");
-        db.execSQL("CREATE TABLE pairs(f TEXT NOT NULL, t TEXT NOT NULL, payload TEXT NOT NULL, src TEXT, fetched INTEGER NOT NULL, PRIMARY KEY(f,t))");
-        db.execSQL("CREATE TABLE recent(f TEXT NOT NULL, t TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(f,t))");
-        db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)");
-        db.execSQL("CREATE INDEX idx_st_ar ON stations(ar)");
-        db.execSQL("CREATE TABLE tt(name TEXT PRIMARY KEY, ty TEXT, pts TEXT NOT NULL)");
+        ensureSchema(db);
+    }
+
+    /**
+     * Creates any table this build needs and that an older install may not have.
+     * Never drops anything: upgrading from 0.1, 0.2 or 0.3 keeps stations, pairs and history.
+     */
+    @Override
+    public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        ensureSchema(db);
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int o, int n) { }
+    public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        try {
+            ensureSchema(db);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ensureSchema(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS stations(id TEXT PRIMARY KEY, en TEXT, ar TEXT, st INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS pairs(f TEXT NOT NULL, t TEXT NOT NULL, payload TEXT NOT NULL, src TEXT, fetched INTEGER NOT NULL, PRIMARY KEY(f,t))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS recent(f TEXT NOT NULL, t TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(f,t))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS tt(name TEXT PRIMARY KEY, ty TEXT, pts TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_st_ar ON stations(ar)");
+    }
 
     public void putStations(List<Station> list) {
         SQLiteDatabase db = getWritableDatabase();
@@ -137,6 +156,11 @@ public class Store extends SQLiteOpenHelper {
 
     public void clearTimetable() {
         getWritableDatabase().delete("tt", null, null);
+    }
+
+    public int countPairs() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM pairs", null);
+        try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
     }
 
     public int countTimetable() {
