@@ -305,6 +305,60 @@ public class Net {
         return out;
     }
 
+    /** Whole-day timetable: one entry per train with its ordered stops and times. */
+    static List<String[]> fetchTimetable(String date) {
+        List<String[]> out = new ArrayList<>();
+        try {
+            String q = "from=" + enc(date) + "&to=" + enc(date) + "&project=enr";
+            Res r = http("GET", "https://obs.enr.gov.eg/api/v1/trainWorkOrders/timeTable?" + q, null, null, 60000);
+            if (r.code != 200) return null;
+            JSONArray arr = new JSONArray(r.body);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it == null) continue;
+                String name = it.optString("name", "");
+                if (name.isEmpty()) continue;
+                String ty = "";
+                try {
+                    JSONObject params = new JSONObject(it.optString("params", "{}"));
+                    ty = params.optString("en", "");
+                } catch (Exception ignored) {
+                }
+                JSONArray pts = it.optJSONArray("points");
+                if (pts == null || pts.length() < 2) continue;
+                String start = it.optString("startDate", "");
+                int base = 0;
+                if (start.length() >= 16) {
+                    try {
+                        base = Integer.parseInt(start.substring(11, 13)) * 60 + Integer.parseInt(start.substring(14, 16));
+                    } catch (Exception ignored) {
+                    }
+                }
+                JSONArray outPts = new JSONArray();
+                int t = 0;
+                double d = 0;
+                for (int k = 0; k < pts.length(); k++) {
+                    JSONObject p = pts.optJSONObject(k);
+                    if (p == null) continue;
+                    t += p.optInt("t", 0);
+                    d += p.optDouble("dist", 0);
+                    JSONArray e = new JSONArray();
+                    e.put(p.optString("id", ""));
+                    e.put(Model.hhmmOf(base + t));
+                    e.put(Model.hhmmOf(base + t + p.optInt("st", 0)));
+                    e.put(Math.round(d / 100.0) / 10.0);
+                    outPts.put(e);
+                    t += p.optInt("st", 0);
+                }
+                if (outPts.length() < 2) continue;
+                out.add(new String[]{name, ty, outPts.toString()});
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return out;
+    }
+
     /** meta/dataset version, or null. */
     static String fsMetaVersion(Context ctx) {
         try {

@@ -193,6 +193,56 @@ public class Model {
         return out;
     }
 
+    /** Minutes since midnight for "HH:MM", or -1. */
+    public static int mins(String hhmm) {
+        if (hhmm == null || hhmm.length() < 5) return -1;
+        try {
+            return Integer.parseInt(hhmm.substring(0, 2)) * 60 + Integer.parseInt(hhmm.substring(3, 5));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    public static String hhmmOf(int minutes) {
+        int m = ((minutes % 1440) + 1440) % 1440;
+        return (m / 60 < 10 ? "0" : "") + (m / 60) + ":" + (m % 60 < 10 ? "0" : "") + (m % 60);
+    }
+
+    /**
+     * Builds a train for a segment of a timetable route. points entries are
+     * [stationId, arrivalHHMM, departureHHMM, cumulativeKm].
+     */
+    public static Train segment(String name, String type, JSONArray points, int i, int k) {
+        if (points == null || i < 0 || k <= i) return null;
+        try {
+            Train t = new Train();
+            t.name = name;
+            t.type = type == null ? "" : type;
+            JSONArray a = points.getJSONArray(i);
+            JSONArray b = points.getJSONArray(k);
+            t.dep = a.optString(2, "");
+            t.arr = b.optString(1, "");
+            int dep = mins(t.dep), arr = mins(t.arr);
+            if (dep < 0 || arr < 0) return null;
+            int dur = arr - dep;
+            while (dur < 0) dur += 1440;
+            t.durMin = dur;
+            t.nextDay = (dep + dur) >= 1440;
+            try {
+                t.km = (int) Math.round(b.optDouble(3, 0) - a.optDouble(3, 0));
+            } catch (Exception e) {
+                t.km = 0;
+            }
+            for (int x = i; x <= k; x++) {
+                JSONArray p = points.optJSONArray(x);
+                if (p != null) t.stops.add(p.optString(0, ""));
+            }
+            return t;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Serialises trains into the stored payload shape. */
     public static String toPayload(List<Train> trains) {
         JSONArray arr = new JSONArray();

@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private CheckBox cbBg;
 
     private static final int ACCENT = 0xFF0F6B4F;
+    private static final String SNAPSHOT_TT_DATE = "2026-12-09";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -103,6 +104,7 @@ public class MainActivity extends Activity {
             try {
                 importStations();
                 importPairs();
+                importTimetable();
                 store.setMeta("v", "1");
                 store.setMeta("imported", "1");
                 ok = true;
@@ -203,6 +205,32 @@ public class MainActivity extends Activity {
         }
         final int fn = n;
         ui.post(() -> progressLabel.setText("تم تجهيز " + fn + " مسار"));
+    }
+
+    private void importTimetable() throws Exception {
+        ui.post(() -> progressLabel.setText("نسخ جدول القطارات الكامل…"));
+        InputStream raw = getAssets().open("timetable.jsonl.gz");
+        BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), "UTF-8"), 1 << 16);
+        List<String[]> batch = new ArrayList<>();
+        String line;
+        int n = 0;
+        while ((line = r.readLine()) != null) {
+            if (line.trim().isEmpty()) continue;
+            JSONObject o = new JSONObject(line);
+            org.json.JSONArray p = o.optJSONArray("p");
+            if (p == null || p.length() < 2) continue;
+            batch.add(new String[]{o.optString("n"), o.optString("ty"), p.toString()});
+            n++;
+            if (batch.size() >= 200) {
+                store.putTimetable(batch);
+                batch.clear();
+                final int fn = n;
+                ui.post(() -> progressLabel.setText("نسخ جدول القطارات الكامل… " + fn + " قطار"));
+            }
+        }
+        if (!batch.isEmpty()) store.putTimetable(batch);
+        r.close();
+        store.setMeta("tt_date", SNAPSHOT_TT_DATE);
     }
 
     static class CountingStream extends FilterInputStream {
@@ -312,7 +340,7 @@ public class MainActivity extends Activity {
         col.addView(cbBg, lp3);
 
         TextView note = new TextView(this);
-        note.setText("الأسعار والمواعيد من نظام حجز سكك حديد مصر، وتُحدَّث عند فتح المسار. الجداول المحفوظة داخل التطبيق للعمل بدون إنترنت.");
+        note.setText("الإصدار 0.2 · الأسعار والمواعيد من نظام حجز سكك حديد مصر، وتُحدَّث عند فتح المسار. الجداول المحفوظة داخل التطبيق للعمل بدون إنترنت.");
         note.setTextSize(11);
         note.setTextColor(0xFF888888);
         note.setPadding(0, dp(12), 0, 0);
@@ -433,6 +461,15 @@ public class MainActivity extends Activity {
                 }
             }
             List<Model.Train> live = Net.enrFetch(f, t, ds);
+            if (live != null && live.isEmpty()) {
+                List<Model.Train> same = sameLine(f, t, ds);
+                if (!same.isEmpty()) {
+                    store.touchRecent(f, t);
+                    final List<Model.Train> sl = same;
+                    ui.post(() -> render(sl, "على نفس الخط من جدول القطارات · السعر غير متاح من النظام"));
+                    return;
+                }
+            }
             if (live != null) {
                 String payload = Model.toPayload(live);
                 Store.Pair before = store.getPair(f, t);
@@ -455,6 +492,40 @@ public class MainActivity extends Activity {
         long h = m / 60;
         if (h < 24) return "قبل " + h + " ساعة";
         return "قبل " + (h / 24) + " يوم";
+    }
+
+    /** Trains whose route passes through both stations in order, from the daily timetable. */
+    private List<Model.Train> sameLine(String f, String t, String ds) {
+        List<Model.Train> out = new ArrayList<>();
+        try {
+            if (!ds.equals(store.getMeta("tt_date"))) {
+                List<String[]> rows = Net.fetchTimetable(ds);
+                if (rows != null && !rows.isEmpty()) {
+                    store.clearTimetable();
+                    store.putTimetable(rows);
+                    store.setMeta("tt_date", ds);
+                }
+            }
+            for (String[] row : store.timetable()) {
+                try {
+                    org.json.JSONArray pts = new org.json.JSONArray(row[2]);
+                    int i = -1, k = -1;
+                    for (int x = 0; x < pts.length(); x++) {
+                        String id = pts.getJSONArray(x).optString(0, "");
+                        if (i < 0 && id.equals(f)) i = x;
+                        else if (i >= 0 && id.equals(t)) { k = x; break; }
+                    }
+                    if (i >= 0 && k > i) {
+                        Model.Train tr = Model.segment(row[0], row[1], pts, i, k);
+                        if (tr != null) out.add(tr);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            java.util.Collections.sort(out, (a, b) -> Model.mins(a.dep) - Model.mins(b.dep));
+        } catch (Throwable ignored) {
+        }
+        return out;
     }
 
     private void render(List<Model.Train> trains, String src) {
@@ -501,7 +572,7 @@ public class MainActivity extends Activity {
 
         if (tr.classes.isEmpty()) {
             TextView t = new TextView(this);
-            t.setText("لا توجد درجات معروضة");
+            t.setText("السعر غير متاح من النظام — يُشترى من المحطة");
             t.setTextSize(13);
             t.setTextColor(0xFF777777);
             card.addView(t);
@@ -520,21 +591,41 @@ public class MainActivity extends Activity {
     }
 
     private void showStops(final Model.Train tr) {
-        if (tr.stops.size() < 2) return;
         exec.submit(() -> {
-            final Map<String, String> names = store.stationLabels(tr.stops);
-            ui.post(() -> {
-                StringBuilder sb = new StringBuilder();
+            final StringBuilder sb = new StringBuilder();
+            String ptsJson = store.timetablePoints(tr.name);
+            boolean timed = false;
+            if (ptsJson != null) {
+                try {
+                    org.json.JSONArray pts = new org.json.JSONArray(ptsJson);
+                    List<String> ids = new ArrayList<>();
+                    for (int i = 0; i < pts.length(); i++) ids.add(pts.getJSONArray(i).optString(0, ""));
+                    Map<String, String> names = store.stationLabels(ids);
+                    for (int i = 0; i < pts.length(); i++) {
+                        org.json.JSONArray p = pts.getJSONArray(i);
+                        String id = p.optString(0, "");
+                        String nm = names.get(id);
+                        sb.append(p.optString(1)).append("  ").append(p.optString(2)).append("   ")
+                          .append(nm == null ? id : nm).append("\n");
+                    }
+                    timed = sb.length() > 0;
+                } catch (Exception ignored) {
+                }
+            }
+            if (!timed) {
+                Map<String, String> names = store.stationLabels(tr.stops);
                 for (String id : tr.stops) {
                     String nm = names.get(id);
                     sb.append(nm == null ? id : nm).append("\n");
                 }
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("قطار " + tr.name + " · " + tr.stops.size() + " محطة")
-                        .setMessage(sb.toString())
-                        .setPositiveButton("تم", null)
-                        .show();
-            });
+            }
+            final String body = sb.toString();
+            final boolean withTimes = timed;
+            ui.post(() -> new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("قطار " + tr.name + (withTimes ? " · وصول / قيام / المحطة" : " · المحطات"))
+                    .setMessage(body)
+                    .setPositiveButton("تم", null)
+                    .show());
         });
     }
 

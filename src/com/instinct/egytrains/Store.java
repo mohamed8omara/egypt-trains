@@ -45,6 +45,7 @@ public class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE recent(f TEXT NOT NULL, t TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(f,t))");
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)");
         db.execSQL("CREATE INDEX idx_st_ar ON stations(ar)");
+        db.execSQL("CREATE TABLE tt(name TEXT PRIMARY KEY, ty TEXT, pts TEXT NOT NULL)");
     }
 
     @Override
@@ -114,6 +115,48 @@ public class Store extends SQLiteOpenHelper {
         try {
             if (c.moveToNext()) return new Pair(c.getString(0), c.getLong(1));
         } finally { c.close(); }
+        return null;
+    }
+
+    public void putTimetable(List<String[]> rows) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (String[] r : rows) {
+                ContentValues cv = new ContentValues();
+                cv.put("name", r[0]);
+                cv.put("ty", r[1]);
+                cv.put("pts", r[2]);
+                db.insertWithOnConflict("tt", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public void clearTimetable() {
+        getWritableDatabase().delete("tt", null, null);
+    }
+
+    public int countTimetable() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM tt", null);
+        try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
+    }
+
+    /** All timetable routes as {name, type, pointsJson}. */
+    public List<String[]> timetable() {
+        List<String[]> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT name,ty,pts FROM tt", null);
+        try {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), c.getString(1), c.getString(2)});
+        } finally { c.close(); }
+        return out;
+    }
+
+    public String timetablePoints(String name) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT pts FROM tt WHERE name=?", new String[]{name});
+        try { if (c.moveToNext()) return c.getString(0); } finally { c.close(); }
         return null;
     }
 

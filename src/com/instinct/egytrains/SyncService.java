@@ -68,6 +68,14 @@ public class SyncService extends JobService {
         }
 
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        if (!today.equals(s.getMeta("tt_date"))) {
+            List<String[]> rows = Net.fetchTimetable(today);
+            if (rows != null && !rows.isEmpty()) {
+                s.clearTimetable();
+                s.putTimetable(rows);
+                s.setMeta("tt_date", today);
+            }
+        }
         for (String[] pr : s.recent(25)) {
             List<Model.Train> live = Net.enrFetch(pr[0], pr[1], today);
             if (live == null) continue;
