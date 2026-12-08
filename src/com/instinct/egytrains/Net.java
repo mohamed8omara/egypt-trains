@@ -95,11 +95,21 @@ public class Net {
 
     /** Live timetable for one pair and date. Returns null when the call failed. */
     static List<Model.Train> enrFetch(String from, String to, String date) {
+        return enrFetch(from, to, date, true);
+    }
+
+    /**
+     * fullPlaces=false asks ENR to leave out the place and seat detail. The trips the app shows are
+     * identical either way, but the response is roughly 4.5x smaller, so the background refresh
+     * uses it and only an on-screen search asks for the full payload.
+     */
+    static List<Model.Train> enrFetch(String from, String to, String date, boolean fullPlaces) {
         try {
             String q = "from=" + enc(from) + "&to=" + enc(to)
                     + "&transfers=false&with_reservations=true&without_reservations=true"
                     // Keep place information enabled so ENR includes the route and intermediate stations.
-                    + "&skip_places_information=false&departureDate=" + enc(date) + "&project=enr";
+                    + "&skip_places_information=" + (fullPlaces ? "false" : "true")
+                    + "&departureDate=" + enc(date) + "&project=enr";
             Res r = http("GET", ENR + "?" + q, null, null, 20000);
             if (r.code != 200) return null;
             JSONArray arr = new JSONArray(r.body);

@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ContentValues;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -21,7 +20,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -61,7 +59,6 @@ public class MainActivity extends Activity {
     private LinearLayout results, content, progressBox;
     private ProgressBar progressBar;
     private Button btnFrom, btnTo, btnDate, btnSearch;
-    private CheckBox cbBg;
     private LinearLayout recentBox;
 
     private static final int ACCENT = 0xFF087E8B;
@@ -89,12 +86,7 @@ public class MainActivity extends Activity {
         root.addView(progressBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
-        SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
-        cbBg.setChecked(p.getBoolean("bg", true));
-        cbBg.setOnCheckedChangeListener((v, checked) -> {
-            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("bg", checked).apply();
-            SyncService.schedule(this, checked);
-        });
+        SyncService.schedule(this);
 
         if (store.countStations() == 0) {
             content.setVisibility(View.GONE);
@@ -103,7 +95,6 @@ public class MainActivity extends Activity {
         } else {
             progressBox.setVisibility(View.GONE);
             content.setVisibility(View.VISIBLE);
-            SyncService.schedule(this, p.getBoolean("bg", true));
             ensureUpgradeData();
         }
     }
@@ -145,7 +136,7 @@ public class MainActivity extends Activity {
                 progressBar.setProgress(100);
                 progressBox.setVisibility(View.GONE);
                 content.setVisibility(View.VISIBLE);
-                SyncService.schedule(MainActivity.this, cbBg.isChecked());
+                SyncService.schedule(MainActivity.this);
             });
         });
     }
@@ -427,15 +418,8 @@ public class MainActivity extends Activity {
         results.setOrientation(LinearLayout.VERTICAL);
         col.addView(results);
 
-        cbBg = new CheckBox(this);
-        cbBg.setText("تحديث بيانات الرحلات تلقائياً عبر Wi-Fi");
-        cbBg.setTextSize(13);
-        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(-1, -2);
-        lp3.setMargins(0, dp(24), 0, 0);
-        col.addView(cbBg, lp3);
-
         TextView note = new TextView(this);
-        note.setText("الإصدار 0.6  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
+        note.setText("الإصدار 0.7  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
         note.setTextSize(11);
         note.setTextColor(0xFF888888);
         note.setPadding(0, dp(12), 0, 0);
