@@ -98,7 +98,8 @@ public class Net {
         try {
             String q = "from=" + enc(from) + "&to=" + enc(to)
                     + "&transfers=false&with_reservations=true&without_reservations=true"
-                    + "&skip_places_information=true&departureDate=" + enc(date) + "&project=enr";
+                    // Keep place information enabled so ENR includes the route and intermediate stations.
+                    + "&skip_places_information=false&departureDate=" + enc(date) + "&project=enr";
             Res r = http("GET", ENR + "?" + q, null, null, 20000);
             if (r.code != 200) return null;
             JSONArray arr = new JSONArray(r.body);

@@ -436,7 +436,7 @@ public class MainActivity extends Activity {
         col.addView(cbBg, lp3);
 
         TextView note = new TextView(this);
-        note.setText("الإصدار 0.4  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
+        note.setText("الإصدار 0.5  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز. تتوفر بيانات محفوظة لبعض المسارات للاستخدام دون إنترنت.");
         note.setTextSize(11);
         note.setTextColor(0xFF888888);
         note.setPadding(0, dp(12), 0, 0);
@@ -979,7 +979,14 @@ public class MainActivity extends Activity {
     }
 
     private void showStops(final Model.Train tr) {
-        if (tr.stops.size() < 2) return;
+        if (tr.stops.size() < 2) {
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("محطات التوقف غير متاحة")
+                    .setMessage("بيانات محطات هذا القطار غير موجودة في النسخة المحفوظة. اتصل بالإنترنت وابحث عن الرحلة مرة أخرى لتحديث تفاصيل المسار.")
+                    .setPositiveButton("حسناً", null)
+                    .show();
+            return;
+        }
         exec.submit(() -> {
             final StringBuilder sb = new StringBuilder();
             String ptsJson = null;
