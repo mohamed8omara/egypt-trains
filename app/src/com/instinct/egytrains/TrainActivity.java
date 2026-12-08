@@ -30,15 +30,19 @@ public class TrainActivity extends Activity {
         a.startActivity(i);
     }
 
+    private String appliedTheme = "";
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!appliedTheme.isEmpty() && Ui.isDark(this) != appliedTheme.equals("dark")) recreate();
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        appliedTheme = Ui.chrome(this);
         store = new Store(this);
-        getWindow().setStatusBarColor(Ui.NAVY);
-        getWindow().setNavigationBarColor(0xFFFFFFFF);
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
         String name = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_NAME);
         TrainRepo repo = TrainRepo.get(store);
         TrainRepo.TrainInfo t = repo.byName(name);
@@ -91,7 +95,7 @@ public class TrainActivity extends Activity {
 
         LinearLayout table = new LinearLayout(this);
         table.setOrientation(LinearLayout.VERTICAL);
-        table.setBackground(Ui.rounded(this, Color.WHITE, Ui.BORDER, 18));
+        table.setBackground(Ui.rounded(this, Ui.CARD, Ui.BORDER, 18));
         table.setPadding(dp(4), dp(4), dp(4), dp(6));
         table.addView(headerRow());
 
@@ -114,7 +118,7 @@ public class TrainActivity extends Activity {
     private View header(TrainRepo repo, TrainRepo.TrainInfo t) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(Ui.NAVY, 0, 22));
+        card.setBackground(rounded(Ui.HEADER, 0, 22));
         card.setPadding(dp(18), dp(14), dp(18), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(dp(16), dp(14), dp(16), dp(10));
@@ -136,7 +140,7 @@ public class TrainActivity extends Activity {
         TextView title = Ui.text(this, "قطار " + t.name, 23, Color.WHITE, true);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView type = Ui.text(this, TrainRepo.key(t.type), 11, Ui.NAVY, true);
+        TextView type = Ui.text(this, TrainRepo.key(t.type), 11, 0xFF102A43, true);
         type.setBackground(rounded(0xFF9FE7E8, 0, 10));
         type.setPadding(dp(9), dp(4), dp(9), dp(4));
         titleRow.addView(type);

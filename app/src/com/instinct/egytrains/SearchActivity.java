@@ -62,29 +62,27 @@ public class SearchActivity extends Activity {
     private Button btnFrom, btnTo, btnDate, btnSearch;
     private LinearLayout recentBox;
 
-    private static final int ACCENT = 0xFF087E8B;
-    private static final int NAVY = 0xFF102A43;
-    private static final int INK = 0xFF243B53;
-    private static final int MUTED = 0xFF627D98;
-    private static final int CANVAS = 0xFFF3F7FA;
-    private static final int BORDER = 0xFFE1EAF0;
+
+    private String appliedTheme = "";
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!appliedTheme.isEmpty() && Ui.isDark(this) != appliedTheme.equals("dark")) recreate();
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        appliedTheme = Ui.chrome(this);
         store = new Store(this);
-        getWindow().setStatusBarColor(NAVY);
-        getWindow().setNavigationBarColor(0xFFFFFFFF);
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
         setContentView(buildContent());
     }
 
     private LinearLayout buildContent() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(CANVAS);
+        outer.setBackgroundColor(Ui.CANVAS);
         outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         ScrollView scroll = new ScrollView(this);
@@ -96,7 +94,7 @@ public class SearchActivity extends Activity {
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(dp(18), dp(16), dp(18), dp(16));
-        hero.setBackground(rounded(NAVY, 0, 22));
+        hero.setBackground(rounded(Ui.HEADER, 0, 22));
         TextView back = new TextView(this);
         back.setText("→  رجوع");
         back.setTextSize(13);
@@ -133,7 +131,7 @@ public class SearchActivity extends Activity {
         btnSwap.setText("⇅  تبديل المحطتين");
         btnSwap.setAllCaps(false);
         btnSwap.setTextSize(12);
-        btnSwap.setTextColor(ACCENT);
+        btnSwap.setTextColor(Ui.ACCENT);
         btnSwap.setBackgroundColor(Color.TRANSPARENT);
         btnSwap.setOnClickListener(v -> {
             Store.Station tmp = from;
@@ -152,7 +150,7 @@ public class SearchActivity extends Activity {
         btnSearch.setText("ابحث عن القطارات  ↗");
         btnSearch.setTextColor(Color.WHITE);
         btnSearch.setTypeface(Typeface.DEFAULT_BOLD);
-        btnSearch.setBackground(rounded(ACCENT, 0, 14));
+        btnSearch.setBackground(rounded(Ui.ACCENT, 0, 14));
         btnSearch.setOnClickListener(v -> search());
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, -2, 1f);
         lp1.setMargins(0, dp(8), dp(6), 0);
@@ -172,7 +170,7 @@ public class SearchActivity extends Activity {
 
         status = new TextView(this);
         status.setTextSize(13);
-        status.setTextColor(INK);
+        status.setTextColor(Ui.INK);
         status.setPadding(0, dp(14), 0, dp(6));
         col.addView(status);
 
@@ -183,7 +181,7 @@ public class SearchActivity extends Activity {
         TextView note = new TextView(this);
         note.setText("الإصدار " + MainActivity.VERSION_NAME + "  ·  المواعيد والأسعار المعروضة تعتمد على البيانات المتاحة من نظام حجز سكك حديد مصر. قد تتغير الإتاحة والأسعار قبل تأكيد الحجز.");
         note.setTextSize(11);
-        note.setTextColor(0xFF888888);
+        note.setTextColor(Ui.MUTED);
         note.setPadding(0, dp(12), 0, 0);
         col.addView(note);
 
@@ -196,11 +194,11 @@ public class SearchActivity extends Activity {
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(14);
-        b.setTextColor(INK);
+        b.setTextColor(Ui.INK);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         b.setPadding(dp(16), dp(8), dp(16), dp(8));
-        b.setBackground(rounded(Color.WHITE, BORDER, 14));
+        b.setBackground(rounded(Ui.CARD, Ui.BORDER, 14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(10), 0, 0);
         b.setLayoutParams(lp);
@@ -218,11 +216,13 @@ public class SearchActivity extends Activity {
         final EditText q = new EditText(this);
         q.setHint("اكتب اسم المحطة بالعربي أو الإنجليزي");
         q.setSingleLine(true);
+        q.setTextColor(Ui.NAVY);
+        q.setHintTextColor(Ui.MUTED);
         box.addView(q);
         TextView legend = new TextView(this);
         legend.setText("● محطة رئيسية   ·   ○ محطة فرعية");
         legend.setTextSize(11);
-        legend.setTextColor(MUTED);
+        legend.setTextColor(Ui.MUTED);
         legend.setPadding(dp(4), dp(2), dp(4), dp(6));
         box.addView(legend);
         final ListView lv = new ListView(this);
@@ -231,7 +231,7 @@ public class SearchActivity extends Activity {
         lv.setAdapter(ad);
         box.addView(lv, new LinearLayout.LayoutParams(-1, dp(380)));
 
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("اختر المحطة").setView(box).setNegativeButton("إلغاء", null).create();
+        final AlertDialog dlg = new AlertDialog.Builder(this, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box).setNegativeButton("إلغاء", null).create();
         q.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -260,6 +260,7 @@ public class SearchActivity extends Activity {
             TextView t = new TextView(SearchActivity.this);
             t.setPadding(dp(8), dp(12), dp(8), dp(12));
             t.setTextSize(15);
+            t.setTextColor(Ui.NAVY);
             Store.Station s = items.get(i);
             t.setText((s.starter ? "● " : "○ ") + s.ar + "  ·  " + s.en);
             return t;
@@ -357,7 +358,7 @@ public class SearchActivity extends Activity {
             TextView empty = new TextView(this);
             empty.setText("عمليات البحث السابقة هتظهر هنا");
             empty.setTextSize(12);
-            empty.setTextColor(0xFF888888);
+            empty.setTextColor(Ui.MUTED);
             recentBox.addView(empty);
             return;
         }
@@ -368,10 +369,10 @@ public class SearchActivity extends Activity {
             Button item = new Button(this);
             item.setAllCaps(false);
             item.setTextSize(13);
-            item.setTextColor(INK);
+            item.setTextColor(Ui.INK);
             item.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             item.setPadding(dp(14), dp(8), dp(14), dp(8));
-            item.setBackground(rounded(Color.WHITE, BORDER, 12));
+            item.setBackground(rounded(Ui.CARD, Ui.BORDER, 12));
             item.setText(a.ar + "   ←   " + b.ar);
             item.setOnClickListener(v -> {
                 from = a;
@@ -454,9 +455,9 @@ public class SearchActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(17), dp(15), dp(17), dp(15));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
+        bg.setColor(Ui.CARD);
         bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), BORDER);
+        bg.setStroke(dp(1), Ui.BORDER);
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(10), 0, 0);
@@ -467,13 +468,13 @@ public class SearchActivity extends Activity {
         head.setText("قطار " + tr.name + type);
         head.setTypeface(Typeface.DEFAULT_BOLD);
         head.setTextSize(16);
-        head.setTextColor(NAVY);
+        head.setTextColor(Ui.NAVY);
         card.addView(head);
 
         TextView times = new TextView(this);
         times.setText("◷  " + tr.dep + "   ←   " + tr.arr + (tr.nextDay ? "  (اليوم التالي)" : "") + "\n" + Model.dur(tr.durMin) + "   ·   " + tr.km + " كم");
         times.setTextSize(15);
-        times.setTextColor(ACCENT);
+        times.setTextColor(Ui.ACCENT);
         times.setPadding(0, dp(8), 0, dp(9));
         card.addView(times);
 
@@ -481,7 +482,7 @@ public class SearchActivity extends Activity {
             TextView t = new TextView(this);
             t.setText("السعر غير متاح من النظام — يُشترى من المحطة");
             t.setTextSize(13);
-            t.setTextColor(0xFF777777);
+            t.setTextColor(Ui.MUTED);
             card.addView(t);
         }
         if (tr.minPrice() > 0) {
@@ -489,7 +490,7 @@ public class SearchActivity extends Activity {
             starting.setText("أقل سعر ظاهر يبدأ من " + Model.money(tr.minPrice()) + " ج.م");
             starting.setTextSize(13);
             starting.setTypeface(Typeface.DEFAULT_BOLD);
-            starting.setTextColor(0xFF087E63);
+            starting.setTextColor(Ui.GREEN);
             starting.setPadding(0, dp(3), 0, dp(5));
             card.addView(starting);
         }
@@ -497,7 +498,7 @@ public class SearchActivity extends Activity {
             TextView t = new TextView(this);
             t.setText("•  " + c.ar + " (" + c.name + ")   —   " + Model.money(c.price) + " ج.م");
             t.setTextSize(14);
-            t.setTextColor(INK);
+            t.setTextColor(Ui.INK);
             t.setPadding(0, dp(2), 0, dp(2));
             card.addView(t);
         }
@@ -505,7 +506,7 @@ public class SearchActivity extends Activity {
         TextView hint = new TextView(this);
         hint.setText("اضغط لعرض محطات التوقف  ·  تفاصيل الرحلة");
         hint.setTextSize(11);
-        hint.setTextColor(MUTED);
+        hint.setTextColor(Ui.MUTED);
         hint.setPadding(0, dp(8), 0, 0);
         card.addView(hint);
         card.setOnClickListener(v -> showStops(tr));
@@ -524,7 +525,7 @@ public class SearchActivity extends Activity {
             return;
         }
         if (tr.stops.size() < 2) {
-            new AlertDialog.Builder(SearchActivity.this)
+            new AlertDialog.Builder(SearchActivity.this, Ui.dialogTheme())
                     .setTitle("محطات التوقف غير متاحة")
                     .setMessage("بيانات محطات هذا القطار غير موجودة في النسخة المحفوظة. اتصل بالإنترنت وابحث عن الرحلة مرة أخرى لتحديث تفاصيل المسار.")
                     .setPositiveButton("حسناً", null)
@@ -565,7 +566,7 @@ public class SearchActivity extends Activity {
             }
             final String body = sb.toString();
             final boolean withTimes = timed;
-            ui.post(() -> new AlertDialog.Builder(SearchActivity.this)
+            ui.post(() -> new AlertDialog.Builder(SearchActivity.this, Ui.dialogTheme())
                     .setTitle("قطار " + tr.name + (withTimes ? " · وصول / قيام / المحطة" : " · " + tr.stops.size() + " محطة"))
                     .setMessage(body)
                     .setPositiveButton("تم", null)
@@ -578,7 +579,7 @@ public class SearchActivity extends Activity {
         t.setText(value);
         t.setTextSize(16);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(NAVY);
+        t.setTextColor(Ui.NAVY);
         t.setPadding(0, dp(8), 0, dp(5));
         return t;
     }

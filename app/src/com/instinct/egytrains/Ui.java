@@ -13,12 +13,69 @@ import android.widget.TextView;
 /** Shared look for the tab screens, in the same navy and teal as the search screen. */
 public class Ui {
 
-    public static final int ACCENT = 0xFF087E8B;
-    public static final int NAVY = 0xFF102A43;
-    public static final int INK = 0xFF243B53;
-    public static final int MUTED = 0xFF627D98;
-    public static final int CANVAS = 0xFFF3F7FA;
-    public static final int BORDER = 0xFFE1EAF0;
+    public static int ACCENT = 0xFF087E8B;
+    public static int NAVY = 0xFF102A43;      // primary text colour (light: deep navy, dark: near white)
+    public static int INK = 0xFF243B53;
+    public static int MUTED = 0xFF627D98;
+    public static int CANVAS = 0xFFF3F7FA;
+    public static int BORDER = 0xFFE1EAF0;
+    public static int CARD = 0xFFFFFFFF;      // card and bar surface
+    public static int HEADER = 0xFF102A43;    // the navy header blocks and status bar
+    public static int NAVSEL = 0xFFEAF5F7;    // selected bottom-nav item
+    public static int GREEN = 0xFF087E63;
+    public static boolean DARK = false;
+
+    /** "auto" (follow the phone), "light" or "dark". */
+    public static String mode(Context c) {
+        String m = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("theme", "auto");
+        return m == null ? "auto" : m;
+    }
+
+    public static void setMode(Context c, String m) {
+        c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("theme", m).apply();
+    }
+
+    public static boolean isDark(Context c) {
+        String m = mode(c);
+        if (m.equals("dark")) return true;
+        if (m.equals("light")) return false;
+        int night = c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Picks the palette for this context. Call before building any view. Returns "dark" or "light". */
+    public static String apply(Context c) {
+        DARK = isDark(c);
+        if (DARK) {
+            ACCENT = 0xFF3CC4D0; NAVY = 0xFFE6EEF5; INK = 0xFFC9D6E2; MUTED = 0xFF8FA6BC;
+            CANVAS = 0xFF0D1823; BORDER = 0xFF2A4059; CARD = 0xFF162636; HEADER = 0xFF123049;
+            NAVSEL = 0xFF1F3B54; GREEN = 0xFF4CD6A8;
+        } else {
+            ACCENT = 0xFF087E8B; NAVY = 0xFF102A43; INK = 0xFF243B53; MUTED = 0xFF627D98;
+            CANVAS = 0xFFF3F7FA; BORDER = 0xFFE1EAF0; CARD = 0xFFFFFFFF; HEADER = 0xFF102A43;
+            NAVSEL = 0xFFEAF5F7; GREEN = 0xFF087E63;
+        }
+        return DARK ? "dark" : "light";
+    }
+
+    /** Palette plus status bar and navigation bar for an activity. Returns "dark" or "light". */
+    public static String chrome(android.app.Activity a) {
+        String k = apply(a);
+        a.getWindow().setStatusBarColor(HEADER);
+        a.getWindow().setNavigationBarColor(CARD);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            int f = a.getWindow().getDecorView().getSystemUiVisibility();
+            if (DARK) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            else f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            a.getWindow().getDecorView().setSystemUiVisibility(f);
+        }
+        return k;
+    }
+
+    public static int dialogTheme() {
+        return DARK ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
 
     public static int dp(Context c, int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
@@ -69,7 +126,7 @@ public class Ui {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER);
-        box.setBackground(rounded(c, active ? ACCENT : Color.WHITE, active ? 0 : BORDER, 12));
+        box.setBackground(rounded(c, active ? ACCENT : CARD, active ? 0 : BORDER, 12));
         box.setPadding(dp(c, 10), dp(c, 6), dp(c, 10), dp(c, 6));
         TextView l = text(c, label, 12, active ? Color.WHITE : INK, true);
         TextView n = text(c, String.valueOf(count), 12, active ? Color.WHITE : ACCENT, true);
@@ -89,7 +146,7 @@ public class Ui {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(rounded(c, Color.WHITE, BORDER, 16));
+        row.setBackground(rounded(c, CARD, BORDER, 16));
         row.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
         rlp.setMargins(0, dp(c, 7), 0, 0);

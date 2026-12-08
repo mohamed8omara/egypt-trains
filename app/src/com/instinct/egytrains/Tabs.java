@@ -74,7 +74,7 @@ public class Tabs {
             LinearLayout card = new LinearLayout(a);
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 20));
+            card.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 20));
             card.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
             card.setOnClickListener(v -> nav.openSearch());
 
@@ -107,7 +107,7 @@ public class Tabs {
             if (!viewed.isEmpty()) {
                 TextView clear = Ui.text(a, "مسح الكل", 12, Ui.ACCENT, true);
                 clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
-                clear.setOnClickListener(v -> new AlertDialog.Builder(a)
+                clear.setOnClickListener(v -> new AlertDialog.Builder(a, Ui.dialogTheme())
                         .setTitle("مسح آخر ما شاهدته")
                         .setMessage("هيتشال سجل القطارات اللي شفتها من التطبيق.")
                         .setNegativeButton("إلغاء", null)
@@ -180,7 +180,7 @@ public class Tabs {
 
             TextView swap = Ui.text(a, "⇅", 16, Ui.ACCENT, true);
             swap.setGravity(Gravity.CENTER);
-            swap.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 20));
+            swap.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 20));
             swap.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 4));
             LinearLayout swapRow = new LinearLayout(a);
             swapRow.setGravity(Gravity.CENTER);
@@ -227,7 +227,7 @@ public class Tabs {
             b.setTextColor(Ui.NAVY);
             b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             b.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-            b.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 16));
+            b.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 16));
             b.setPadding(Ui.dp(a, 16), Ui.dp(a, 10), Ui.dp(a, 16), Ui.dp(a, 10));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
@@ -247,6 +247,8 @@ public class Tabs {
             box.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), 0);
             final EditText search = new EditText(a);
             search.setHint("ابحث عن محطة");
+            search.setTextColor(Ui.NAVY);
+            search.setHintTextColor(Ui.MUTED);
             box.addView(search);
             TextView legend = Ui.text(a, "● محطة رئيسية   ·   ○ محطة فرعية", 11, Ui.MUTED, false);
             legend.setPadding(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 6));
@@ -254,10 +256,16 @@ public class Tabs {
             final ListView lv = new ListView(a);
             final List<String> labels = new ArrayList<>();
             for (Store.Station s : all) labels.add(mark(s));
-            final ArrayAdapter<String> ad = new ArrayAdapter<>(a, android.R.layout.simple_list_item_1, labels);
+            final ArrayAdapter<String> ad = new ArrayAdapter<String>(a, android.R.layout.simple_list_item_1, labels) {
+                @Override public View getView(int position, View convert, android.view.ViewGroup parent) {
+                    TextView tv = (TextView) super.getView(position, convert, parent);
+                    tv.setTextColor(Ui.NAVY);
+                    return tv;
+                }
+            };
             lv.setAdapter(ad);
             box.addView(lv, new LinearLayout.LayoutParams(-1, Ui.dp(a, 320)));
-            final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("اختر المحطة").setView(box)
+            final AlertDialog dlg = new AlertDialog.Builder(a, Ui.dialogTheme()).setTitle("اختر المحطة").setView(box)
                     .setNegativeButton("إلغاء", null).create();
             lv.setOnItemClickListener((p, v, pos, id) -> {
                 Store.Station s = all.get(pos);
@@ -393,10 +401,12 @@ public class Tabs {
             LinearLayout searchBox = new LinearLayout(a);
             searchBox.setOrientation(LinearLayout.HORIZONTAL);
             searchBox.setGravity(Gravity.CENTER_VERTICAL);
-            searchBox.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 16));
+            searchBox.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 16));
             searchBox.setPadding(Ui.dp(a, 12), Ui.dp(a, 2), Ui.dp(a, 12), Ui.dp(a, 2));
             search = new EditText(a);
             search.setTextSize(14);
+            search.setTextColor(Ui.NAVY);
+            search.setHintTextColor(Ui.MUTED);
             search.setHint("ابحث في " + TrainRepo.get(store).count() + " رحلة");
             search.setBackgroundColor(Color.TRANSPARENT);
             searchBox.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -483,7 +493,7 @@ public class Tabs {
             LinearLayout row = new LinearLayout(a);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 16));
+            row.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 16));
             row.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.setMargins(0, Ui.dp(a, 7), 0, 0);
@@ -542,7 +552,7 @@ public class Tabs {
         public void refresh() {
             col.removeAllViews();
             col.addView(menuRow(a, "⚙", "الإعدادات وتحديث البيانات", "تحديث قاعدة البيانات وإظهار آخر تحديث", v -> nav.openSettings()));
-            col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a)
+            col.addView(menuRow(a, "ℹ", "عن التطبيق", "النسخة ومصدر البيانات", v -> new AlertDialog.Builder(a, Ui.dialogTheme())
                     .setTitle("عن التطبيق")
                     .setMessage("قطارات مصر — الإصدار " + MainActivity.VERSION_NAME + "\n\n"
                             + "المواعيد من جدول قطارات سكك حديد مصر المحفوظ داخل التطبيق. "
@@ -551,7 +561,7 @@ public class Tabs {
                             + store.countStations() + " محطة.")
                     .setPositiveButton("تم", null)
                     .show()));
-            col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new AlertDialog.Builder(a)
+            col.addView(menuRow(a, "🗑", "مسح آخر ما شاهدته", "يشيل سجل القطارات اللي فتحتها", v -> new AlertDialog.Builder(a, Ui.dialogTheme())
                     .setTitle("مسح آخر ما شاهدته")
                     .setMessage("هيتشال السجل من التطبيق.")
                     .setNegativeButton("إلغاء", null)
@@ -561,7 +571,7 @@ public class Tabs {
                     })
                     .show()));
 
-            TextView note = Ui.text(a, "الإصدار " + MainActivity.VERSION_NAME, 11, 0xFF888888, false);
+            TextView note = Ui.text(a, "الإصدار " + MainActivity.VERSION_NAME, 11, Ui.MUTED, false);
             note.setPadding(Ui.dp(a, 6), Ui.dp(a, 20), Ui.dp(a, 6), 0);
             col.addView(note);
         }
@@ -571,7 +581,7 @@ public class Tabs {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.rounded(a, Color.WHITE, Ui.BORDER, 16));
+        row.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 16));
         row.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, Ui.dp(a, 8), 0, 0);

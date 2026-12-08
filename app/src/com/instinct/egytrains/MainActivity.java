@@ -54,7 +54,8 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private final ExecutorService exec = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    public static final String VERSION_NAME = "1.2";
+    public static final String VERSION_NAME = "1.3";
+    private String appliedTheme = "";
 
     private FrameLayout contentBox;
     private LinearLayout navBar;
@@ -66,12 +67,6 @@ public class MainActivity extends Activity implements Tabs.Nav {
     private LinearLayout progressBox;
     private ProgressBar progressBar;
 
-    private static final int ACCENT = 0xFF087E8B;
-    private static final int NAVY = 0xFF102A43;
-    private static final int INK = 0xFF243B53;
-    private static final int MUTED = 0xFF627D98;
-    private static final int CANVAS = 0xFFF3F7FA;
-    private static final int BORDER = 0xFFE1EAF0;
 
     private static final String SNAPSHOT_TT_DATE = "2026-12-09";
     private static final String[] NAV_LABELS = {"المنزل", "المحطات", "القطارات", "القائمة"};
@@ -80,12 +75,8 @@ public class MainActivity extends Activity implements Tabs.Nav {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        appliedTheme = Ui.chrome(this);
         store = new Store(this);
-        getWindow().setStatusBarColor(NAVY);
-        getWindow().setNavigationBarColor(0xFFFFFFFF);
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
         if (store.countStations() == 0) {
             FrameLayout root = new FrameLayout(this);
             progressBox = buildProgress();
@@ -102,6 +93,10 @@ public class MainActivity extends Activity implements Tabs.Nav {
     protected void onResume() {
         super.onResume();
         if (contentBox == null) return;
+        if (!Ui.isDark(this) == appliedTheme.equals("dark")) {
+            recreate();
+            return;
+        }
         // The timetable can have been refreshed while we were away, and opening a train changes
         // the recently-viewed list. Rebuild the index off the UI thread, then rebuild the open tab
         // in place so the chosen stations, the class filter and the search text survive.
@@ -133,7 +128,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
         FrameLayout root = new FrameLayout(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setBackgroundColor(CANVAS);
+        col.setBackgroundColor(Ui.CANVAS);
         col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         col.addView(header());
@@ -143,7 +138,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
 
         navBar = new LinearLayout(this);
         navBar.setOrientation(LinearLayout.HORIZONTAL);
-        navBar.setBackgroundColor(Color.WHITE);
+        navBar.setBackgroundColor(Ui.CARD);
         navBar.setPadding(0, dp(4), 0, dp(6));
         col.addView(navBar, new LinearLayout.LayoutParams(-1, -2));
 
@@ -158,7 +153,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(rounded(NAVY, 0, 22));
+        card.setBackground(rounded(Ui.HEADER, 0, 22));
         card.setPadding(dp(18), dp(14), dp(18), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(dp(16), dp(14), dp(16), dp(6));
@@ -220,10 +215,10 @@ public class MainActivity extends Activity implements Tabs.Nav {
         if (item == null) return;
         TextView glyph = (TextView) item.getChildAt(0);
         TextView label = (TextView) item.getChildAt(1);
-        glyph.setTextColor(on ? ACCENT : MUTED);
-        label.setTextColor(on ? ACCENT : MUTED);
+        glyph.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+        label.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
         label.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-        item.setBackgroundColor(on ? 0xFFEAF5F7 : Color.TRANSPARENT);
+        item.setBackgroundColor(on ? Ui.NAVSEL : Color.TRANSPARENT);
     }
 
     private void setTab(int i) {
@@ -449,17 +444,17 @@ public class MainActivity extends Activity implements Tabs.Nav {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setPadding(dp(24), dp(24), dp(24), dp(24));
-        box.setBackgroundColor(CANVAS);
+        box.setBackgroundColor(Ui.CANVAS);
         TextView t = new TextView(this);
         t.setText("قطارات مصر  🚆");
         t.setTextSize(28);
-        t.setTextColor(NAVY);
+        t.setTextColor(Ui.NAVY);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER);
         progressLabel = new TextView(this);
         progressLabel.setText("تجهيز البيانات لأول مرة…");
         progressLabel.setGravity(Gravity.CENTER);
-        progressLabel.setTextColor(INK);
+        progressLabel.setTextColor(Ui.INK);
         progressLabel.setPadding(0, dp(16), 0, dp(16));
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);

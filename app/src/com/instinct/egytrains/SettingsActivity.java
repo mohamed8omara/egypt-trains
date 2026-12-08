@@ -24,12 +24,6 @@ import java.util.concurrent.Executors;
 /** Settings surface. For now it holds the database update. */
 public class SettingsActivity extends Activity {
 
-    private static final int ACCENT = 0xFF087E8B;
-    private static final int NAVY = 0xFF102A43;
-    private static final int INK = 0xFF243B53;
-    private static final int MUTED = 0xFF627D98;
-    private static final int CANVAS = 0xFFF3F7FA;
-    private static final int BORDER = 0xFFE1EAF0;
 
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -42,23 +36,22 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.chrome(this);
         store = new Store(this);
-        getWindow().setStatusBarColor(NAVY);
-        getWindow().setNavigationBarColor(0xFFFFFFFF);
         setContentView(build());
     }
 
     private LinearLayout build() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(CANVAS);
+        outer.setBackgroundColor(Ui.CANVAS);
         outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         outer.setPadding(dp(16), dp(20), dp(16), dp(20));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(20), dp(18), dp(20), dp(18));
-        header.setBackground(rounded(NAVY, 0, 22));
+        header.setBackground(rounded(Ui.HEADER, 0, 22));
 
         LinearLayout backRow = new LinearLayout(this);
         backRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -99,30 +92,60 @@ public class SettingsActivity extends Activity {
         btnUpdate.setText("⟳  تحديث قاعدة البيانات");
         btnUpdate.setAllCaps(false);
         btnUpdate.setTextSize(15);
-        btnUpdate.setTextColor(ACCENT);
+        btnUpdate.setTextColor(Ui.ACCENT);
         btnUpdate.setTypeface(Typeface.DEFAULT_BOLD);
-        btnUpdate.setBackground(rounded(Color.WHITE, BORDER, 14));
+        btnUpdate.setBackground(rounded(Ui.CARD, Ui.BORDER, 14));
         btnUpdate.setOnClickListener(v -> update());
         col.addView(btnUpdate, new LinearLayout.LayoutParams(-1, -2));
 
         status = new TextView(this);
         status.setTextSize(12);
-        status.setTextColor(INK);
+        status.setTextColor(Ui.INK);
         status.setPadding(dp(4), dp(10), dp(4), 0);
         status.setText(Updater.freshnessText(store));
         col.addView(status);
 
+        TextView themeLbl = new TextView(this);
+        themeLbl.setText("المظهر");
+        themeLbl.setTextSize(14);
+        themeLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        themeLbl.setTextColor(Ui.NAVY);
+        themeLbl.setPadding(dp(4), dp(22), dp(4), dp(8));
+        col.addView(themeLbl);
+        LinearLayout themeRow = new LinearLayout(this);
+        themeRow.setOrientation(LinearLayout.HORIZONTAL);
+        String cur = Ui.mode(this);
+        String[][] opts = {{"auto", "تلقائي"}, {"light", "فاتح"}, {"dark", "غامق"}};
+        for (String[] o : opts) {
+            boolean on = o[0].equals(cur);
+            Button bt = new Button(this);
+            bt.setText(o[1]);
+            bt.setAllCaps(false);
+            bt.setTextSize(14);
+            bt.setTypeface(Typeface.DEFAULT_BOLD);
+            bt.setTextColor(on ? Color.WHITE : Ui.INK);
+            bt.setBackground(rounded(on ? Ui.ACCENT : Ui.CARD, on ? 0 : Ui.BORDER, 14));
+            bt.setOnClickListener(v -> {
+                Ui.setMode(this, o[0]);
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            themeRow.addView(bt, lp);
+        }
+        col.addView(themeRow, new LinearLayout.LayoutParams(-1, -2));
+
         TextView note = new TextView(this);
         note.setText("التحديث بينزّل جدول القطارات والمسارات المحفوظة من جديد. لو النت قطع أثناء التحديث، البيانات القديمة تفضل موجودة.");
         note.setTextSize(11);
-        note.setTextColor(MUTED);
+        note.setTextColor(Ui.MUTED);
         note.setPadding(dp(4), dp(18), dp(4), 0);
         col.addView(note);
 
         TextView version = new TextView(this);
         version.setText("الإصدار " + MainActivity.VERSION_NAME);
         version.setTextSize(11);
-        version.setTextColor(0xFF888888);
+        version.setTextColor(Ui.MUTED);
         version.setPadding(dp(4), dp(14), dp(4), 0);
         col.addView(version);
 
