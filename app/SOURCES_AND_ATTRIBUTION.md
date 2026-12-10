@@ -9,3 +9,8 @@
 - https://lanfrica.com/en/record/github-mahmoudalnkeeb-egypt-rail-data
 - https://github.com/y9090oussefwork/sekka-egypt-train-schedules
 - https://github.com/topics/train-booking
+
+## الترخيص
+
+- كود المشروع تحت رخصة MIT (ملف `LICENSE` في جذر المستودع)، حقوق النشر 2026 Mohamed Omara.
+- الرخصة على الكود بس، وما بتشملش بيانات المواعيد والمحطات والأسعار (ملك الهيئة القومية لسكك حديد مصر)، ولا خط خبرات في `assets/fonts/` (خط طرف ثالث وحقوقه لصاحبه).
