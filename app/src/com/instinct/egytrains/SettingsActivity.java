@@ -32,6 +32,7 @@ public class SettingsActivity extends Activity {
     private Store store;
     private Button btnUpdate;
     private TextView status;
+    private TextView updStatus;
     private boolean running;
 
     @Override
@@ -46,6 +47,12 @@ public class SettingsActivity extends Activity {
         Ui.installFont(this);
         store = new Store(this);
         setContentView(build());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (updStatus != null) updStatus.setText(AppUpdate.statusLine(this));
     }
 
     private LinearLayout build() {
@@ -112,6 +119,41 @@ public class SettingsActivity extends Activity {
         status.setPadding(dp(4), dp(10), dp(4), 0);
         status.setText(Updater.freshnessText(store));
         col.addView(status);
+
+        // 2.3: in-app updates straight from the GitHub releases, the same shape as صَلِّ.
+        TextView updLbl = new TextView(this);
+        updLbl.setText("التحديثات");
+        updLbl.setTextSize(14);
+        updLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        updLbl.setTextColor(Ui.NAVY);
+        updLbl.setPadding(dp(4), dp(22), dp(4), dp(8));
+        col.addView(updLbl);
+
+        Button btnCheck = new Button(this);
+        btnCheck.setText("⬆  تحقق من التحديثات");
+        btnCheck.setAllCaps(false);
+        btnCheck.setTextSize(15);
+        btnCheck.setTextColor(Ui.ACCENT);
+        btnCheck.setTypeface(Typeface.DEFAULT_BOLD);
+        btnCheck.setBackground(rounded(Ui.CARD, Ui.BORDER, 14));
+        btnCheck.setOnClickListener(v -> AppUpdate.check(this, true));
+        col.addView(btnCheck, new LinearLayout.LayoutParams(-1, -2));
+
+        updStatus = new TextView(this);
+        updStatus.setTextSize(12);
+        updStatus.setTextColor(Ui.MUTED);
+        updStatus.setPadding(dp(4), dp(8), dp(4), dp(4));
+        updStatus.setText(AppUpdate.statusLine(this));
+        col.addView(updStatus);
+
+        android.widget.Switch autoUpd = new android.widget.Switch(this);
+        autoUpd.setText("تحقق تلقائي كل يوم");
+        autoUpd.setTextSize(14);
+        autoUpd.setTextColor(Ui.INK);
+        autoUpd.setChecked(AppUpdate.autoEnabled(this));
+        autoUpd.setPadding(dp(4), dp(8), dp(4), dp(4));
+        autoUpd.setOnCheckedChangeListener((btn, checked) -> AppUpdate.setAutoEnabled(this, checked));
+        col.addView(autoUpd, new LinearLayout.LayoutParams(-1, -2));
 
         TextView themeLbl = new TextView(this);
         themeLbl.setText("المظهر");

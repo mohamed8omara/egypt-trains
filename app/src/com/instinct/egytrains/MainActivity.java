@@ -98,6 +98,7 @@ public class MainActivity extends Activity implements Tabs.Nav {
     @Override
     protected void onResume() {
         super.onResume();
+        AppUpdate.autoCheck(this);
         if (contentBox == null) return;
         if (!Ui.key(this).equals(appliedTheme)) {
             recreate();
