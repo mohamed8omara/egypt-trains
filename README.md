@@ -31,7 +31,7 @@
 
 ## التحميل والتثبيت
 
-1. افتح [صفحة الإصدارات](https://github.com/mohamed8omara/egypt-trains/releases/latest) ونزّل ملف `egypt-trains-2.2.apk`.
+1. افتح [صفحة الإصدارات](https://github.com/mohamed8omara/egypt-trains/releases/latest) ونزّل ملف `egypt-trains-2.4-24.apk`.
 2. افتح الملف من التنزيلات. لو أندرويد طلب السماح بالتثبيت من مصدر غير معروف، اسمح للتطبيق اللي بتفتح منه الملف.
 3. لو عندك نسخة قديمة متثبتة، التحديث بيتثبت فوقها لأن كل النسخ موقعة بنفس المفتاح.
 
@@ -62,7 +62,7 @@
 
 ## الإصدارات
 
-كل نسخة في تاريخ المشروع كوميت ووسم مستقل (`v0.1` لحد `v2.2`)، وكل وسم ليه Release فيه الـAPK. التغييرات كاملة في [CHANGELOG.md](CHANGELOG.md).
+كل نسخة في تاريخ المشروع كوميت ووسم مستقل (`v0.1` لحد `v2.4`)، وكل وسم ليه Release فيه الـAPK. التغييرات كاملة في [CHANGELOG.md](CHANGELOG.md).
 
 ## البيانات والمصادر
 
@@ -130,5 +130,5 @@ Egypt Trains is an Arabic-first Android app for Egyptian National Railways timet
 - Package `com.instinct.egytrains`, minSdk 24, targetSdk 34.
 - Download the latest APK from [Releases](https://github.com/mohamed8omara/egypt-trains/releases/latest).
 - Build with JDK 17 and Android SDK 34: `cd app && bash build.sh`.
-- Every version is a commit and a tag (`v0.1` … `v2.2`) with its own release; see [CHANGELOG.md](CHANGELOG.md).
+- Every version is a commit and a tag (`v0.1` … `v2.4`) with its own release; see [CHANGELOG.md](CHANGELOG.md).
 - Licence: MIT for the code. ENR timetable data and the bundled Khebrat font are third-party and not covered by it.

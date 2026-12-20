@@ -31,6 +31,18 @@ print("assets added")
 PY
 $BT/zipalign -f 4 build/app.apk build/app.aligned.apk
 mkdir -p dist
-$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE to your release keystore}" --ks-pass "pass:${KS_PASS:?set KS_PASS}" --key-pass "pass:${KEY_PASS:-$KS_PASS}" --out dist/egypt-trains-2.3.apk build/app.aligned.apk
-$BT/apksigner verify --print-certs dist/egypt-trains-2.3.apk | head -5
-ls -la dist/egypt-trains-2.3.apk
+if [ -n "${KS_PASS_FILE:-}" ]; then
+  KS_PASS_ARG="file:$KS_PASS_FILE"
+else
+  KS_PASS_ARG="pass:${KS_PASS:?set KS_PASS_FILE or KS_PASS to the keystore password}"
+fi
+if [ -n "${KEY_PASS_FILE:-}" ]; then
+  KEY_PASS_ARG="file:$KEY_PASS_FILE"
+elif [ -n "${KEY_PASS:-}" ]; then
+  KEY_PASS_ARG="pass:$KEY_PASS"
+else
+  KEY_PASS_ARG="$KS_PASS_ARG"
+fi
+$BT/apksigner sign --ks "${KEYSTORE:?set KEYSTORE to your release keystore}" --ks-pass "$KS_PASS_ARG" --key-pass "$KEY_PASS_ARG" --out dist/egypt-trains-2.4-24.apk build/app.aligned.apk
+$BT/apksigner verify --print-certs dist/egypt-trains-2.4-24.apk | head -5
+ls -la dist/egypt-trains-2.4-24.apk

@@ -6,6 +6,20 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -108,7 +122,7 @@ public final class AppUpdate {
 
     /**
      * The versionCode carried in an APK asset name: the last all-digit dash-separated token.
-     * egypt-trains-2.3-25.apk → 25 · 2a-dl-0.3.2.apk → 0 (no code).
+     * egypt-trains-2.4-24.apk → 24 · 2a-dl-0.3.2.apk → 0 (no code).
      */
     static int codeOf(String name) {
         if (name == null) return 0;
@@ -358,9 +372,8 @@ public final class AppUpdate {
             install(act);
             return;
         }
-        final AlertDialog[] box = new AlertDialog[1];
-        box[0] = new AlertDialog.Builder(act).setMessage(t("بينزّل… 0%", "Downloading… 0%"))
-                .setCancelable(false).show();
+        final DownloadCard card = new DownloadCard(act, r);
+        card.show();
         new Thread(() -> {
             HttpURLConnection h = null;
             boolean ok = false;
@@ -384,15 +397,10 @@ public final class AppUpdate {
                         got += n;
                         if (total > 0) {
                             int pct = (int) (got * 100 / total);
-                            if (pct >= lastPct + 5) {
+                            if (pct > lastPct) {
                                 lastPct = pct;
                                 final int fp = pct;
-                                act.runOnUiThread(() -> {
-                                    try {
-                                        box[0].setMessage(t("بينزّل… " + fp + "%", "Downloading… " + fp + "%"));
-                                    } catch (Exception ignored) {
-                                    }
-                                });
+                                act.runOnUiThread(() -> card.progress(fp));
                             }
                         }
                     }
@@ -413,17 +421,175 @@ public final class AppUpdate {
             }
             final boolean fok = ok;
             act.runOnUiThread(() -> {
-                try {
-                    box[0].dismiss();
-                } catch (Exception ignored) {
-                }
                 if (!fok) {
-                    msg(act, t("التنزيل ما كملش. جرّب تاني.", "The download did not finish. Try again."));
+                    card.failed();
                     return;
                 }
-                install(act);
+                card.complete(() -> {
+                    try { card.dialog.dismiss(); } catch (Exception ignored) { }
+                    install(act);
+                });
             });
         }).start();
+    }
+
+    /** Centered, dimmed download card with a live circular progress ring. */
+    static final class DownloadCard {
+        final Activity activity;
+        final AlertDialog dialog;
+        final ProgressRing ring;
+        final TextView percent;
+        final TextView status;
+        final TextView doneButton;
+        final int accent;
+        final int ink;
+        final int muted;
+
+        DownloadCard(Activity a, Rel r) {
+            activity = a;
+            Ui.apply(a);
+            accent = Ui.ACCENT;
+            ink = Ui.NAVY;
+            muted = Ui.MUTED;
+
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            int pad = dp(a, 22);
+            card.setPadding(pad, pad, pad, pad);
+            card.setBackground(Ui.rounded(a, Ui.CARD, Ui.BORDER, 26));
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+            LinearLayout header = new LinearLayout(a);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView icon = new TextView(a);
+            icon.setText("↓");
+            icon.setTextSize(30);
+            icon.setGravity(Gravity.CENTER);
+            icon.setTextColor(Color.WHITE);
+            icon.setBackground(Ui.rounded(a, accent, 0, 100));
+            header.addView(icon, new LinearLayout.LayoutParams(dp(a, 54), dp(a, 54)));
+
+            LinearLayout titles = new LinearLayout(a);
+            titles.setOrientation(LinearLayout.VERTICAL);
+            titles.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            TextView title = Ui.text(a, t("تحديث قطارات مصر", "Egypt Trains update"), 19, ink, true);
+            title.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            TextView version = Ui.text(a, r.tag, 14, muted, true);
+            version.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            titleLp.setMargins(dp(a, 12), 0, 0, 0);
+            header.addView(titles, titleLp);
+            titles.addView(title);
+            titles.addView(version);
+            card.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+            FrameLayout ringFrame = new FrameLayout(a);
+            ring = new ProgressRing(a, accent, Ui.BORDER);
+            ringFrame.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+            percent = Ui.text(a, "0%", 34, ink, true);
+            percent.setGravity(Gravity.CENTER);
+            ringFrame.addView(percent, new FrameLayout.LayoutParams(-1, -1));
+            LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(dp(a, 204), dp(a, 204));
+            ringLp.setMargins(0, dp(a, 24), 0, dp(a, 20));
+            card.addView(ringFrame, ringLp);
+
+            status = Ui.text(a, t("بيتنزّل التحديث…", "Downloading update…"), 17, muted, true);
+            status.setGravity(Gravity.CENTER);
+            card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+            doneButton = Ui.text(a, t("حسنًا", "OK"), 15, Color.WHITE, true);
+            doneButton.setGravity(Gravity.CENTER);
+            doneButton.setBackground(Ui.rounded(a, accent, 0, 12));
+            doneButton.setPadding(dp(a, 28), dp(a, 10), dp(a, 28), dp(a, 10));
+            LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(-2, -2);
+            buttonLp.setMargins(0, dp(a, 16), 0, 0);
+            card.addView(doneButton, buttonLp);
+            doneButton.setVisibility(View.GONE);
+
+            dialog = new AlertDialog.Builder(a, Ui.dialogTheme()).setView(card)
+                    .setCancelable(false).create();
+            doneButton.setOnClickListener(v -> { try { dialog.dismiss(); } catch (Exception ignored) { } });
+        }
+
+        void show() {
+            dialog.show();
+            Window w = dialog.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.dimAmount = 0.72f;
+                w.setAttributes(lp);
+                int screen = activity.getResources().getDisplayMetrics().widthPixels;
+                w.setLayout(Math.min(screen - dp(activity, 32), dp(activity, 480)),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+            Ui.fontify(dialog.getWindow().getDecorView());
+        }
+
+        void progress(int value) {
+            int p = Math.max(0, Math.min(100, value));
+            ring.setProgress(p);
+            percent.setText(p + "%");
+        }
+
+        void complete(Runnable after) {
+            progress(100);
+            percent.setTextColor(accent);
+            status.setText(t("خلص التحميل، جاهز للتثبيت", "Download complete, ready to install"));
+            status.setTextColor(accent);
+            new Handler(Looper.getMainLooper()).postDelayed(after, 900);
+        }
+
+        void failed() {
+            status.setText(t("التنزيل ما كملش", "Download did not finish"));
+            status.setTextColor(0xFFB43D3D);
+            doneButton.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Draws only the track and progress arc; the percentage stays crisp as a TextView above it. */
+    static final class ProgressRing extends View {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int color;
+        final int track;
+        int value;
+
+        ProgressRing(Context c, int color, int track) {
+            super(c);
+            this.color = color;
+            this.track = track;
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        void setProgress(int p) {
+            value = Math.max(0, Math.min(100, p));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float stroke = dp(getContext(), 12);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float radius = Math.min(getWidth(), getHeight()) / 2f - stroke - dp(getContext(), 3);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(track);
+            canvas.drawCircle(cx, cy, radius, paint);
+            if (value > 0) {
+                paint.setColor(color);
+                canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
+                        -90, value * 3.6f, false, paint);
+            }
+        }
+    }
+
+    static int dp(Context c, int n) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, n,
+                c.getResources().getDisplayMetrics());
     }
 
     static void install(final Activity act) {
